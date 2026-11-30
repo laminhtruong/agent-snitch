@@ -25,17 +25,46 @@ pub fn model_dir() -> PathBuf {
     base.join("AgentSnitch")
 }
 
-/// Where Claude Code keeps its transcripts.
-pub fn claude_projects() -> PathBuf {
-    let config = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let home = std::env::var_os("USERPROFILE")
-                .or_else(|| std::env::var_os("HOME"))
-                .unwrap_or_default();
-            PathBuf::from(home).join(".claude")
+fn home() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .unwrap_or_default(),
+    )
+}
+
+/// Claude Code's folders: `CLAUDE_CONFIG_DIR` or `~/.claude`, plus any `~/.claude-<name>`
+/// (a second account) and the extra folders listed in the settings.
+pub fn claude_dirs(extra: &[PathBuf]) -> Vec<PathBuf> {
+    let mut dirs = vec![
+        std::env::var_os("CLAUDE_CONFIG_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".claude")),
+    ];
+    let accounts = std::fs::read_dir(home())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(".claude-"))
+                && path.join("projects").is_dir()
         });
-    config.join("projects")
+    for dir in accounts.chain(extra.iter().map(|dir| expand_home(dir))) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
+fn expand_home(path: &Path) -> PathBuf {
+    match path.strip_prefix("~") {
+        Ok(rest) => home().join(rest),
+        Err(_) => path.to_path_buf(),
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -43,6 +72,10 @@ pub fn claude_projects() -> PathBuf {
 pub struct Config {
     /// Minimum seconds between two progress reports.
     pub progress_seconds: u32,
+    /// More Claude Code folders to watch, besides `~/.claude` and `~/.claude-*`.
+    pub claude_dirs: Vec<PathBuf>,
+    /// When to say the agent needs you or seems stuck.
+    pub attention: Attention,
     /// The voice used for every language without its own entry in `voices`.
     pub voice: VoiceConfig,
     /// Per-language voices, keyed by locale code.
@@ -53,8 +86,35 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             progress_seconds: 60,
+            claude_dirs: Vec::new(),
+            attention: Attention::default(),
             voice: VoiceConfig::default(),
             voices: HashMap::new(),
+        }
+    }
+}
+
+/// Seconds before Gecko speaks up about a session; 0 switches that report off.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Attention {
+    /// A session has been waiting for you (permission, plan, question) this long.
+    pub delay_seconds: u32,
+    /// Say it once more if it is still waiting after this long.
+    pub remind_seconds: u32,
+    /// A shell command has been running this long.
+    pub long_command_seconds: u32,
+    /// A working session has written nothing for this long.
+    pub quiet_seconds: u32,
+}
+
+impl Default for Attention {
+    fn default() -> Self {
+        Self {
+            delay_seconds: 6,
+            remind_seconds: 120,
+            long_command_seconds: 90,
+            quiet_seconds: 180,
         }
     }
 }
@@ -91,7 +151,8 @@ impl Default for VoiceConfig {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelConfig {
-    /// `supertonic`, `vits` (includes Piper), `matcha`, `kokoro` or `kitten`.
+    /// `supertonic`, `vits` (includes Piper), `matcha`, `kokoro`, `kitten`, or `babble`
+    /// (no model: cartoon gibberish in any language).
     pub kind: String,
     pub folder: Option<PathBuf>,
     pub model: Option<String>,
@@ -149,6 +210,16 @@ const TEMPLATE: &str = r#"# Agent Snitch settings. Edit, then pick "Reload setti
 # Minimum seconds between two progress reports.
 progress_seconds = 60
 
+# Other Claude Code folders to watch (~/.claude and ~/.claude-<name> are found on their own).
+# claude_dirs = ['D:\work\.claude']
+
+[attention]
+# Seconds before Gecko tells you a session needs you or seems stuck; 0 turns one off.
+delay_seconds = 6            # waiting for your permission, plan approval or answer
+remind_seconds = 120         # still waiting: say it once more
+long_command_seconds = 90    # a command is still running
+quiet_seconds = 180          # working, but nothing new for this long
+
 [voice]
 # The built-in voice is Supertonic 3, downloaded once (about 139 MiB) and run offline.
 # It speaks 31 languages, including English, Vietnamese, Japanese, Korean, French,
@@ -158,6 +229,11 @@ speed = 1.08
 steps = 6        # Supertonic quality steps; more is smoother but slower
 threads = 2
 unload_after_seconds = 300   # free ~250 MB of memory after 5 quiet minutes
+
+# No download, any language, almost no memory: cartoon gibberish instead of words.
+# speaker sets the pitch (0 low to 9 high).
+# [voice.model]
+# kind = "babble"
 
 # To use your own sherpa-onnx model for every language, uncomment and edit:
 # [voice.model]
@@ -193,15 +269,18 @@ pub struct State {
     pub language: String,
     /// Id of the character on screen.
     pub character: String,
+    /// Report kinds the user has seen in the menu; newer kinds start out on.
+    pub known: Vec<String>,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
             position: None,
-            enabled: vec!["progress".into(), "error".into()],
+            enabled: vec!["attention".into(), "progress".into(), "error".into()],
             language: "auto".into(),
             character: "gecko".into(),
+            known: Vec::new(),
         }
     }
 }
@@ -234,6 +313,7 @@ mod tests {
         let config: Config = toml::from_str(TEMPLATE).unwrap();
         assert_eq!(config.progress_seconds, 60);
         assert_eq!(config.voice, VoiceConfig::default());
+        assert_eq!(config.attention, Attention::default());
     }
 
     #[test]

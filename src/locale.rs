@@ -42,7 +42,10 @@ pub struct Ui {
     pub subagent: String,
     pub file: String,
     pub unknown_file: String,
+    /// Where a session runs, used only when several are open: " in {name}".
+    pub place: String,
     pub preview: String,
+    pub attention: String,
     pub progress: String,
     pub error: String,
     pub detail: String,
@@ -224,7 +227,7 @@ mod tests {
         assert_eq!(locales.choose("vi").ui.quit, "Thoát");
         assert_eq!(locales.choose("xx").code, "en");
         for locale in &locales.list {
-            assert_eq!(locale.actions.len(), 11, "{}", locale.code);
+            assert_eq!(locale.actions.len(), 16, "{}", locale.code);
         }
     }
 

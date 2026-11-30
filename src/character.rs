@@ -50,7 +50,7 @@ pub struct Spec {
     pub sleep_after: f32,
     pub expressions: HashMap<String, Expression>,
     /// Event → expression name. Events: read, search, edit, shell, test, test_ok,
-    /// test_error, error, web, spawn, done, poke, drag, drop, wake.
+    /// test_error, error, web, spawn, done, poke, drag, drop, wake, waiting (the agent needs you), stuck.
     #[serde(default)]
     pub reactions: HashMap<String, String>,
 }

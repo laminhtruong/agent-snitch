@@ -43,7 +43,8 @@ pub struct Announcer {
 }
 
 /// Which kind goes first when several are waiting.
-const PRIORITY: [Category; 4] = [
+const PRIORITY: [Category; 5] = [
+    Category::Attention,
     Category::Error,
     Category::Done,
     Category::Progress,
@@ -53,13 +54,15 @@ const PRIORITY: [Category; 4] = [
 impl Announcer {
     pub fn new(progress_seconds: f64) -> Self {
         let interval = HashMap::from([
+            // Each session decides when to speak up; here only a short gap between two.
+            (Category::Attention, 20.0),
             (Category::Progress, progress_seconds),
             (Category::Error, 30.0),
             (Category::Detail, 8.0),
             (Category::Done, 15.0),
         ]);
         Self {
-            enabled: HashSet::from([Category::Progress, Category::Error]),
+            enabled: HashSet::from([Category::Attention, Category::Progress, Category::Error]),
             next_time: interval.keys().map(|&c| (c, f64::MIN)).collect(),
             interval,
             pending: HashMap::new(),

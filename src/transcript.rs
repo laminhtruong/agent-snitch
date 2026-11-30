@@ -22,11 +22,23 @@ pub enum Action {
     Web,
     Spawn,
     Done,
+    /// Waiting for the user to allow a tool.
+    WaitPermission,
+    /// Waiting for the user to approve a plan.
+    WaitPlan,
+    /// Waiting for the user to answer a question or a dialog.
+    WaitQuestion,
+    /// A command has been running for a long time.
+    StuckCommand,
+    /// Working, but nothing written for a long time.
+    StuckQuiet,
 }
 
 /// Kind of report; each has its own on/off switch in the menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Category {
+    /// The agent needs the user, or seems stuck.
+    Attention,
     Progress,
     Error,
     Detail,
@@ -34,7 +46,8 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 4] = [
+    pub const ALL: [Category; 5] = [
+        Category::Attention,
         Category::Progress,
         Category::Error,
         Category::Detail,
@@ -43,6 +56,7 @@ impl Category {
 
     pub fn key(self) -> &'static str {
         match self {
+            Category::Attention => "attention",
             Category::Progress => "progress",
             Category::Error => "error",
             Category::Detail => "detail",
@@ -59,6 +73,8 @@ pub struct Activity {
     pub session: String,
     /// Done by a subagent ("sidekick") rather than the main agent.
     pub sub: bool,
+    /// Project folder name, set when several sessions are open so it is worth saying.
+    pub project: String,
 }
 
 impl Activity {
@@ -68,6 +84,7 @@ impl Activity {
             subject: String::new(),
             session: String::new(),
             sub: false,
+            project: String::new(),
         }
     }
 }
@@ -120,6 +137,8 @@ pub struct Transcript {
     discard: bool,
     seen: Recent<(u8, String)>,
     tools: Recent<String, Action>,
+    /// Shell commands started and not finished yet.
+    running: HashMap<String, ()>,
 }
 
 impl Transcript {
@@ -129,6 +148,7 @@ impl Transcript {
             discard: false,
             seen: Recent::default(),
             tools: Recent::default(),
+            running: HashMap::new(),
         }
     }
 
@@ -151,6 +171,11 @@ impl Transcript {
 
     pub fn offset(&self) -> u64 {
         self.offset
+    }
+
+    /// A shell command was started and its result has not been written yet.
+    pub fn command_running(&self) -> bool {
+        !self.running.is_empty()
     }
 
     /// Read newly completed lines and return events not reported before.
@@ -191,9 +216,42 @@ impl Transcript {
     }
 
     fn collect(&mut self, record: &Value, events: &mut Vec<(Category, Activity)>) {
+        self.follow_commands(record);
         for (key, category, activity) in parse_record(record, &mut self.tools) {
             if self.seen.insert(key, ()) {
                 events.push((category, activity));
+            }
+        }
+    }
+}
+
+impl Transcript {
+    /// Track shell commands that have started but not finished.
+    fn follow_commands(&mut self, record: &Value) {
+        let Some(content) = record.pointer("/message/content").and_then(Value::as_array) else {
+            return;
+        };
+        for block in content {
+            let id = |key| block.get(key).and_then(Value::as_str).map(str::to_owned);
+            match block.get("type").and_then(Value::as_str) {
+                Some("tool_use")
+                    if matches!(
+                        block.get("name").and_then(Value::as_str),
+                        Some("Bash" | "PowerShell")
+                    ) =>
+                {
+                    if let Some(id) = id("id")
+                        && self.running.len() < 64
+                    {
+                        self.running.insert(id, ());
+                    }
+                }
+                Some("tool_result") => {
+                    if let Some(id) = id("tool_use_id") {
+                        self.running.remove(&id);
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -229,6 +287,7 @@ fn parse_record(record: &Value, tools: &mut Recent<String, Action>) -> Vec<Keyed
         subject,
         session: session.to_owned(),
         sub,
+        project: String::new(),
     };
 
     for block in content {

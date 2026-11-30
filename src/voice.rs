@@ -3,6 +3,9 @@
 //! The model is loaded when the app starts (downloading the built-in Supertonic 3 voice
 //! on first run), unloaded after a few quiet minutes to give memory back, and loaded
 //! again in under a second when there is something to say.
+//!
+//! The `babble` voice needs no model at all: it turns each syllable into a short
+//! pitched blip, cartoon style, in any language.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -81,7 +84,8 @@ pub enum Status {
 }
 
 enum Command {
-    Say(String, u64),
+    /// Text, generation, and whether to ring a chime first.
+    Say(String, u64, bool),
     Stop,
     Configure(Box<VoiceConfig>, String),
     Quit,
@@ -140,9 +144,18 @@ impl Voice {
     }
 
     pub fn say(&self, text: String) {
+        self.send_line(text, false);
+    }
+
+    /// Ring a two-note chime, then say the line: for when the user is needed.
+    pub fn call(&self, text: String) {
+        self.send_line(text, true);
+    }
+
+    fn send_line(&self, text: String, chime: bool) {
         self.shared.pending.fetch_add(1, Ordering::SeqCst);
         let generation = self.shared.generation.load(Ordering::SeqCst);
-        let _ = self.commands.send(Command::Say(text, generation));
+        let _ = self.commands.send(Command::Say(text, generation, chime));
     }
 
     /// Cut the current line and drop any that are queued.
@@ -198,9 +211,36 @@ impl Drop for Voice {
 }
 
 struct Engine {
-    tts: OfflineTts,
+    synth: Synth,
     name: String,
-    generation: GenerationConfig,
+}
+
+enum Synth {
+    Model {
+        tts: OfflineTts,
+        generation: GenerationConfig,
+    },
+    Babble {
+        speaker: i32,
+        speed: f32,
+    },
+}
+
+impl Engine {
+    /// Samples and their rate, or `None` when synthesis failed.
+    fn synthesize(&self, text: &str) -> Option<(Vec<f32>, u32)> {
+        match &self.synth {
+            Synth::Model { tts, generation } => {
+                let audio =
+                    tts.generate_with_config(text, generation, None::<fn(&[f32], f32) -> bool>)?;
+                let rate = u32::try_from(audio.sample_rate()).ok()?;
+                Some((audio.samples().to_vec(), rate))
+            }
+            Synth::Babble { speaker, speed } => {
+                Some((babble(text, *speaker, *speed, BABBLE_RATE), BABBLE_RATE))
+            }
+        }
+    }
 }
 
 struct Playing {
@@ -223,9 +263,9 @@ impl Worker {
         self.warm_up();
         loop {
             match commands.recv_timeout(Duration::from_millis(100)) {
-                Ok(Command::Say(text, generation)) => {
+                Ok(Command::Say(text, generation, chime)) => {
                     if generation == self.shared.generation.load(Ordering::SeqCst)
-                        && self.speak(&text, generation)
+                        && self.speak(&text, generation, chime)
                     {
                         last_used = Instant::now();
                     } else {
@@ -264,7 +304,7 @@ impl Worker {
                 && let Some(engine) = self.engine.take()
             {
                 self.set_status(Status::Sleeping(engine.name));
-                drop(engine.tts);
+                drop(engine.synth);
                 trim_memory();
             }
         }
@@ -295,22 +335,30 @@ impl Worker {
         }
     }
 
-    /// Returns `true` when the line is now playing.
-    fn speak(&mut self, text: &str, generation: u64) -> bool {
+    /// Returns `true` when the line is now playing. With `chime`, the chime rings even
+    /// when the voice cannot speak.
+    fn speak(&mut self, text: &str, generation: u64, chime: bool) -> bool {
         self.warm_up();
-        let Some(engine) = &self.engine else {
-            return false;
+        let spoken = self.engine.as_ref().and_then(|e| e.synthesize(text));
+        let (mut samples, rate) = match spoken {
+            Some((samples, rate)) if !samples.is_empty() && rate > 0 => (samples, rate),
+            Some(_) => {
+                self.set_status(Status::Failed("no audio".into()));
+                (Vec::new(), BABBLE_RATE)
+            }
+            None => (Vec::new(), BABBLE_RATE),
         };
-        let Some(audio) = engine.tts.generate_with_config(
-            text,
-            &engine.generation,
-            None::<fn(&[f32], f32) -> bool>,
-        ) else {
-            return false;
-        };
-        let (samples, rate) = (audio.samples().to_vec(), audio.sample_rate());
-        if samples.is_empty() || rate <= 0 {
-            self.set_status(Status::Failed("no audio".into()));
+        let mut levels = loudness_envelope(&samples, rate as f64);
+        if chime {
+            // Pad the bell to whole envelope steps so the mouth stays shut while it rings.
+            let step = (rate as f64 * LEVEL_STEP) as usize;
+            let mut bell = chime_samples(rate);
+            let steps = bell.len().div_ceil(step.max(1));
+            bell.resize(steps * step, 0.0);
+            levels.splice(0..0, std::iter::repeat_n(0.0, steps));
+            samples.splice(0..0, bell);
+        }
+        if samples.is_empty() {
             return false;
         }
         if generation != self.shared.generation.load(Ordering::SeqCst) {
@@ -328,11 +376,10 @@ impl Worker {
             }
         };
         sink.log_on_drop(false);
-        let levels = loudness_envelope(&samples, rate as f64);
         let player = rodio::Player::connect_new(sink.mixer());
         player.append(rodio::buffer::SamplesBuffer::new(
             NonZero::new(1).unwrap(),
-            NonZero::new(rate as u32).unwrap(),
+            NonZero::new(rate).unwrap(),
             samples,
         ));
         let start = Instant::now();
@@ -355,6 +402,101 @@ impl Worker {
         self.set_status(Status::Ready(name));
         true
     }
+}
+
+const BABBLE_RATE: u32 = 24000;
+
+/// A rising two-note bell, then a short pause.
+fn chime_samples(rate: u32) -> Vec<f32> {
+    let rate = rate as f32;
+    let mut out = Vec::new();
+    for (frequency, length) in [(1318.5_f32, 0.16_f32), (1760.0, 0.32)] {
+        let count = (length * rate) as usize;
+        out.extend((0..count).map(|i| {
+            let t = i as f32 / rate;
+            let attack = (t / 0.004).min(1.0);
+            let ring = (-t * 9.0).exp();
+            let tone = (std::f32::consts::TAU * frequency * t).sin()
+                + 0.3 * (std::f32::consts::TAU * frequency * 2.0 * t).sin();
+            0.22 * attack * ring * tone
+        }));
+    }
+    out.extend(std::iter::repeat_n(0.0, (0.18 * rate) as usize));
+    out
+}
+
+/// Syllables of a line: each CJK character is one, other words get one per vowel group
+/// (at least one per word). Each comes with a seed for its pitch and the pause after it.
+fn syllables(text: &str) -> Vec<(u64, f32)> {
+    let mut out: Vec<(u64, f32)> = Vec::new();
+    for word in text.split_whitespace() {
+        let before = out.len();
+        let mut seed = 0u64;
+        let mut in_vowel = false;
+        for c in word.chars() {
+            if !c.is_alphanumeric() {
+                continue;
+            }
+            if c >= '\u{2E80}' {
+                out.push((c as u64, 0.03));
+                continue;
+            }
+            seed = seed.wrapping_mul(31).wrapping_add(c as u64);
+            let vowel = is_vowel(c);
+            if vowel && !in_vowel {
+                out.push((seed, 0.03));
+            }
+            in_vowel = vowel;
+        }
+        if out.len() == before && seed != 0 {
+            out.push((seed, 0.03));
+        }
+        let pause = match word.chars().last() {
+            Some('.' | '!' | '?' | '\u{3002}' | '\u{FF01}' | '\u{FF1F}') => 0.32,
+            Some(',' | ';' | ':' | '\u{FF0C}' | '\u{3001}') => 0.18,
+            _ => 0.07,
+        };
+        if out.len() > before
+            && let Some(last) = out.last_mut()
+        {
+            last.1 = pause;
+        }
+    }
+    out
+}
+
+fn is_vowel(c: char) -> bool {
+    let c = c.to_lowercase().next().unwrap_or(c);
+    "aeiouy\u{e0}\u{e1}\u{e2}\u{e3}\u{e4}\u{e5}\u{e6}\u{e8}\u{e9}\u{ea}\u{eb}\u{ec}\u{ed}\u{ee}\u{ef}\u{f2}\u{f3}\u{f4}\u{f5}\u{f6}\u{f8}\u{f9}\u{fa}\u{fb}\u{fc}\u{fd}\u{103}\u{129}\u{169}\u{1a1}\u{1b0}\u{153}"
+        .contains(c)
+        || ('\u{1ea0}'..='\u{1ef9}').contains(&c) // Vietnamese vowels with tone marks
+}
+
+/// Cartoon gibberish: one pitched blip per syllable. `speaker` 0..9 sets the pitch.
+fn babble(text: &str, speaker: i32, speed: f32, rate: u32) -> Vec<f32> {
+    let rate_f = rate as f32;
+    let speed = speed.clamp(0.5, 2.0);
+    let base = 210.0 * 1.09_f32.powi(speaker.clamp(0, 9));
+    let mut out = Vec::new();
+    let mut phase = 0.0_f32;
+    for (seed, pause) in syllables(text) {
+        // Same syllable, same note; a little wobble so it sounds alive.
+        let step = (seed % 9) as f32 - 3.0;
+        let pitch = base * 2.0_f32.powf(step / 12.0) * (0.97 + fastrand::f32() * 0.06);
+        let length = (0.075 + fastrand::f32() * 0.035) / speed;
+        let count = (length * rate_f) as usize;
+        for i in 0..count {
+            let t = i as f32 / rate_f;
+            let progress = t / length;
+            let frequency = pitch * (1.06 - 0.1 * progress);
+            phase = (phase + std::f32::consts::TAU * frequency / rate_f) % std::f32::consts::TAU;
+            let envelope = (t / 0.006).min(1.0) * (1.0 - progress).powf(0.6);
+            let tone = phase.sin() + 0.45 * (2.0 * phase).sin() + 0.2 * (3.0 * phase).sin();
+            out.push(0.28 * envelope * tone);
+        }
+        out.extend(std::iter::repeat_n(0.0, (pause / speed * rate_f) as usize));
+    }
+    out
 }
 
 /// Loudness per `LEVEL_STEP` of audio, 0..1, scaled so the loud parts of this line reach 1.
@@ -390,6 +532,17 @@ fn build_engine(
         ..Default::default()
     };
     let name;
+    if let Some(custom) = &config.model
+        && custom.kind == "babble"
+    {
+        return Ok(Engine {
+            synth: Synth::Babble {
+                speaker: config.speaker,
+                speed: config.speed,
+            },
+            name: "Babble".into(),
+        });
+    }
     match &config.model {
         None => {
             name = SUPERTONIC_NAME.to_owned();
@@ -485,9 +638,8 @@ fn build_engine(
     })
     .ok_or_else(|| Status::Failed(format!("{name} could not be loaded")))?;
     Ok(Engine {
-        tts,
+        synth: Synth::Model { tts, generation },
         name,
-        generation,
     })
 }
 
@@ -615,5 +767,33 @@ fn trim_memory() {
     unsafe {
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
         SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn babble_counts_syllables_in_any_script() {
+        assert_eq!(syllables("hi cat").len(), 2);
+        assert_eq!(syllables("hello there").len(), 4);
+        assert_eq!(syllables("Tắc Kè ơi").len(), 3);
+        assert_eq!(syllables("你好").len(), 2);
+        assert_eq!(syllables("ls -la").len(), 2);
+        let pauses: Vec<f32> = syllables("hi, boss.").iter().map(|s| s.1).collect();
+        assert_eq!(pauses, [0.18, 0.32]);
+        // Same syllable, same pitch seed.
+        assert_eq!(syllables("la")[0].0, syllables("la la")[1].0);
+    }
+
+    #[test]
+    fn babble_makes_audio_that_lip_syncs() {
+        let samples = babble("Psst, boss! Claude is waiting.", 1, 1.0, BABBLE_RATE);
+        let seconds = samples.len() as f32 / BABBLE_RATE as f32;
+        assert!((1.0..4.0).contains(&seconds), "{seconds}");
+        assert!(samples.iter().all(|s| s.abs() <= 1.0));
+        let levels = loudness_envelope(&samples, BABBLE_RATE as f64);
+        assert!(levels.iter().any(|&l| l > 0.9) && levels.contains(&0.0));
     }
 }

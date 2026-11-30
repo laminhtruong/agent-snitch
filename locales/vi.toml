@@ -9,6 +9,7 @@
 #   {who}  ui.agent, or ui.subagent when a subagent did the work
 #   {file} ui.file with the file name, or ui.unknown_file
 #   {n}    a number (spelled out in Vietnamese when meta.numbers = "vi")
+#   {where} ui.place with the project name when several sessions are open, else nothing
 # Write the way people talk; symbols trip up the voice.
 
 [meta]
@@ -26,7 +27,9 @@ agent = "Claude"
 subagent = "Đàn em của Claude"
 file = "tệp {name}"
 unknown_file = "một tệp"
+place = " bên {name}"
 preview = "Nghe thử giọng Tắc Kè"
+attention = "Cần sếp hoặc bị kẹt"
 progress = "Tiến độ"
 error = "Lỗi"
 detail = "Từng thao tác"
@@ -216,6 +219,61 @@ quips = [
 ]
 
 # Story lines, used instead of the plain line when the situation fits.
+[actions.waiting_permission]
+lines = [
+    "{who}{where} đang chờ sếp cho phép",
+    "{who}{where} cần sếp gật đầu mới làm tiếp được",
+    "{who}{where} đang xin quyền làm một việc",
+]
+quips = [
+    "Nó ngồi nhìn cái nút mãi rồi đó.",
+    "Sếp duyệt giùm cái!",
+    "Sếp liếc qua một chút đi.",
+]
+
+[actions.waiting_plan]
+lines = [
+    "{who}{where} vừa viết xong kế hoạch, chờ sếp duyệt",
+    "{who}{where} có kế hoạch đang chờ sếp xem",
+]
+quips = [
+    "Bản vẽ đã nằm trên bàn sếp.",
+    "Sếp chưa gật thì chưa ai dám động tay.",
+]
+
+[actions.waiting_question]
+lines = [
+    "{who}{where} đang có câu hỏi cho sếp",
+    "{who}{where} đang chờ sếp trả lời",
+    "{who}{where} cần sếp chọn giùm",
+]
+quips = [
+    "Nó đâu có đọc được suy nghĩ của sếp.",
+    "Có người đang ngóng sếp kìa!",
+]
+
+[actions.stuck_command]
+lines = [
+    "Có lệnh{where} chạy lâu lắm rồi",
+    "{who}{where} vẫn đang chờ một lệnh chạy chậm",
+]
+quips = [
+    "Không biết kẹt hay đang nghĩ sâu.",
+    "Sếp ngó thử xem sao.",
+    "Em đếm từng giây luôn đó.",
+]
+
+[actions.stuck_quiet]
+lines = [
+    "{who}{where} im re mấy phút rồi",
+    "{who}{where} lâu lắm rồi không động tĩnh gì",
+]
+quips = [
+    "Đang suy nghĩ hay bị kẹt đây?",
+    "Im quá, em thấy hơi lo.",
+    "Sếp hỏi thăm nó một tiếng đi.",
+]
+
 [story]
 # Several reads gathered into one progress report.
 reads = [

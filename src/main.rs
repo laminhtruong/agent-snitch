@@ -10,6 +10,7 @@ mod config;
 mod locale;
 #[cfg(windows)]
 mod overlay;
+mod sessions;
 mod transcript;
 mod voice;
 mod watcher;
@@ -24,6 +25,7 @@ use character::Entry;
 use commentary::Commentator;
 use config::{Config, State};
 use locale::{Locale, Locales};
+use sessions::Monitor;
 use transcript::Category;
 use voice::Voice;
 use watcher::Watcher;
@@ -134,7 +136,9 @@ fn load_files(data_dir: &std::path::Path) -> Files {
 
 /// Background loop: read new transcript events, pick what to say, hand it to the voice.
 fn brain(app: Arc<App>) {
-    let mut watcher = Watcher::new(config::claude_projects());
+    let dirs = config::claude_dirs(&app.inner.lock().unwrap().config.claude_dirs);
+    let mut watcher = Watcher::new(dirs.iter().map(|d| d.join("projects")).collect());
+    let mut monitor = Monitor::new(dirs.iter().map(|d| d.join("sessions")).collect());
     let mut commentator = Commentator::new(app.inner.lock().unwrap().locale().clone());
     let started = Instant::now();
     while !app.quit.load(Ordering::SeqCst) {
@@ -156,10 +160,17 @@ fn brain(app: Arc<App>) {
         }
 
         let now = started.elapsed().as_secs_f64();
-        let events = watcher.poll();
+        let mut events = watcher.poll();
+        let rules = app.inner.lock().unwrap().config.attention.clone();
+        events.extend(
+            monitor
+                .poll(now, &rules, |session| watcher.liveliness(session))
+                .into_iter()
+                .map(|activity| (Category::Attention, activity)),
+        );
         let mut inner = app.inner.lock().unwrap();
         for (category, activity) in events {
-            app.react(commentary::action_key(activity.action));
+            app.react(commentary::reaction_key(activity.action));
             commentator.observe(category, &activity);
             inner.announcer.accept(category, activity, now);
         }
@@ -172,11 +183,15 @@ fn brain(app: Arc<App>) {
             if let Some((category, batch)) = inner.announcer.next_report(now) {
                 inner.active = Some(category);
                 // React again as the line starts, so the face matches what is said.
-                app.react(commentary::action_key(batch.latest.action));
+                app.react(commentary::reaction_key(batch.latest.action));
                 let line = commentator.describe(category, &batch);
                 // Visible when stderr is redirected, e.g. `agent-snitch 2> gecko.log`.
                 eprintln!("[{}] {line}", category.key());
-                app.voice.say(line);
+                if category == Category::Attention {
+                    app.voice.call(line);
+                } else {
+                    app.voice.say(line);
+                }
             }
         }
         drop(inner);
@@ -228,6 +243,25 @@ fn render_sheet(args: &[String]) -> Result<(), String> {
     picture.save_png(out).map_err(|e| e.to_string())
 }
 
+/// Report kinds added in a newer version start out as the defaults say, without
+/// touching the user's choices for the kinds they already know.
+fn switch_on_new_kinds(state: &mut State) {
+    const FIRST_RELEASE: [&str; 4] = ["progress", "error", "detail", "done"];
+    let defaults = State::default().enabled;
+    let known: Vec<String> = if state.known.is_empty() {
+        FIRST_RELEASE.map(String::from).to_vec()
+    } else {
+        state.known.clone()
+    };
+    for category in Category::ALL {
+        let key = category.key().to_owned();
+        if !known.contains(&key) && defaults.contains(&key) && !state.enabled.contains(&key) {
+            state.enabled.push(key);
+        }
+    }
+    state.known = Category::ALL.map(|c| c.key().to_owned()).to_vec();
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(index) = args.iter().position(|a| a == "--sheet") {
@@ -250,6 +284,8 @@ fn main() {
         problem,
     } = load_files(&data_dir);
     let mut state = State::load(&data_dir);
+    switch_on_new_kinds(&mut state);
+    state.save(&data_dir);
     if let Some(index) = args.iter().position(|a| a == "--lang")
         && let Some(code) = args.get(index + 1)
     {
@@ -310,4 +346,25 @@ fn main() {
     app.quit.store(true, Ordering::SeqCst);
     let _ = worker.join();
     app.voice.stop();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_kinds_start_on_but_old_choices_stay() {
+        let mut upgraded = State {
+            enabled: vec!["error".into()],
+            ..State::default()
+        };
+        upgraded.known.clear();
+        switch_on_new_kinds(&mut upgraded);
+        assert_eq!(upgraded.enabled, ["error", "attention"]);
+        assert_eq!(upgraded.known.len(), Category::ALL.len());
+
+        upgraded.enabled.retain(|k| k != "attention");
+        switch_on_new_kinds(&mut upgraded);
+        assert_eq!(upgraded.enabled, ["error"], "switched off on purpose");
+    }
 }

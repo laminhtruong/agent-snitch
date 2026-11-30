@@ -488,6 +488,7 @@ fn show_menu(app: &Arc<App>, window: HWND) {
         )
     };
     let label = |category: Category| match category {
+        Category::Attention => &ui.attention,
         Category::Progress => &ui.progress,
         Category::Error => &ui.error,
         Category::Detail => &ui.detail,

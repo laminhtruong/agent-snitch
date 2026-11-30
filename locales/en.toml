@@ -4,7 +4,8 @@
 # keys it wants to translate. To customise, put a file with the same name in
 # %APPDATA%\AgentSnitch\locales\ containing just the keys you want to change.
 #
-# Placeholders: {who} agent name, {file} file phrase, {n} a number.
+# Placeholders: {who} agent name, {file} file phrase, {n} a number,
+# {where} ui.place with the project name when several sessions are open, else nothing.
 # Write it the way people talk; symbols trip up the voice.
 
 [meta]
@@ -22,7 +23,9 @@ agent = "Claude"
 subagent = "Claude's sidekick"
 file = "{name}"
 unknown_file = "a file"
+place = " in {name}"
 preview = "Test Gecko's voice"
+attention = "Needs you or stuck"
 progress = "Progress"
 error = "Errors"
 detail = "Every action"
@@ -187,6 +190,61 @@ quips = [
     "Gecko is taking a breather!",
     "Mic down for this round.",
     "Your move, boss.",
+]
+
+[actions.waiting_permission]
+lines = [
+    "{who}{where} is waiting for your permission",
+    "{who}{where} needs your OK before it carries on",
+    "{who}{where} is asking to be allowed to do something",
+]
+quips = [
+    "It's just sitting there, staring at the button.",
+    "Your approval, please!",
+    "Go on, take a look.",
+]
+
+[actions.waiting_plan]
+lines = [
+    "{who}{where} wrote a plan and wants your approval",
+    "{who}{where} has a plan ready for you to review",
+]
+quips = [
+    "The blueprint is on your desk.",
+    "Nothing moves until you say so.",
+]
+
+[actions.waiting_question]
+lines = [
+    "{who}{where} has a question for you",
+    "{who}{where} is waiting for your answer",
+    "{who}{where} needs you to pick something",
+]
+quips = [
+    "It can't read your mind, boss.",
+    "Someone's waiting on you!",
+]
+
+[actions.stuck_command]
+lines = [
+    "A command{where} has been running for a long while",
+    "{who}{where} is still waiting on a slow command",
+]
+quips = [
+    "Maybe it's stuck, maybe it's just thinking hard.",
+    "Worth a peek.",
+    "I've counted every second.",
+]
+
+[actions.stuck_quiet]
+lines = [
+    "{who}{where} has gone quiet for a few minutes",
+    "{who}{where} hasn't made a sound in a while",
+]
+quips = [
+    "Is it thinking, or is it stuck?",
+    "Too quiet. I don't like it.",
+    "Might want to check in.",
 ]
 
 [story]

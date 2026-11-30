@@ -19,14 +19,15 @@ Rust rewrite done; the Python prototype was removed (it remains in git history).
 | :--- | :--- |
 | Claude Code transcripts | Main sessions and subagents; skips history, partial and oversized lines |
 | Events | read, search, edit, shell, test started / passed / failed, tool error, web, subagent spawned, turn finished |
-| Pacing | 4 switches (progress, errors, every action, turn finished); batching, stale-drop, de-duplication |
+| Needs you / stuck | Reads `~/.claude/sessions/<pid>.json` (`status`, `waitingFor`): permission, plan approval, question after 6 s, one reminder after 2 min; long command (90 s), silent working session (3 min); chime first; names the project when several sessions run; `~/.claude-<name>` accounts and extra folders |
+| Pacing | 5 switches (needs you, progress, errors, every action, turn finished); batching, stale-drop, de-duplication |
 | Commentary | opener + event + quip, never the same line twice in a row; read counts, failure streaks, "finally passed after N failures" |
 | Localisation | `en`, `vi` built in; user files override per key or add languages; follows the Windows locale or the menu choice |
-| Voice | Supertonic 3 (31 languages) auto-downloaded with SHA-256 check; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; unloads after 5 idle minutes |
+| Voice | Supertonic 3 (31 languages) auto-downloaded with SHA-256 check; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; model-free babble for any language; unloads after 5 idle minutes |
 | Overlay | Win32 layered window with per-pixel alpha, per-monitor DPI (crisp at any scaling), drag, poke, localised right-click menu, single instance, position remembered |
 | Characters | Layered SVG/PNG parts + `character.toml`; Gecko, Parrot, Cat, Penguin and Capybara built in, user folders add or replace; character menu; `--sheet` preview |
 | Animation | Random blinks, eyes follow the mouse then glance around, lip-sync from the voice's loudness envelope, per-event expressions with priority and motion (hop, jolt, shake, wiggle, dangle…), falls asleep when idle; 30 fps while moving, 10 fps while breathing |
-| Tests | 26 unit tests (`cargo test`) |
+| Tests | 35 unit tests (`cargo test`) |
 
 ### Measurements (24-thread desktop, Windows 11)
 
@@ -47,22 +48,27 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
 | Risk | Mitigation |
 | :--- | :--- |
 | Claude Code's transcript format is internal and may change | Lenient parsing; tests on representative records; optional hooks channel (below) |
+| The session status file is internal too | Every field optional; only files of live processes count; without it the other reports still work |
 | Unsigned executables trigger SmartScreen | Ship through package managers (no browser download mark); SignPath Foundation offers free signing for open source |
 | Built-in voice lacks Chinese and Thai | Per-language custom models |
 
 ## Next
 
-1. **Release pipeline**: GitHub Actions build + test, cache the sherpa-onnx download,
-   publish binaries; distribute through Scoop/winget and a PyPI wheel via
-   `maturin` (`uv tool install agent-snitch`). Pick a license.
+1. **Release pipeline**: CI builds and tests on every push (done); next, publish binaries
+   on tags and distribute through Scoop/winget and a PyPI wheel via `maturin`
+   (`uv tool install agent-snitch`).
 2. **Speech bubble** showing the last line next to Gecko, and a "mute for 30 minutes" item.
-3. **Character voices**: let a character suggest a speaker and speed.
-4. **More agents** with JSONL transcripts: Codex CLI (`~/.codex/sessions`), Gemini CLI.
+   A babble toggle in the menu.
+3. **Session recap** when a turn ends: files changed, errors, tokens; a context-left warning
+   before compaction.
+4. **Character voices**: let a character suggest a speaker and speed.
+5. **Subagents on screen**: a small sidekick character appears while a subagent works.
+6. **More agents** with JSONL transcripts: Codex CLI (`~/.codex/sessions`), Gemini CLI.
    Introduce a `Source` trait when the second one lands.
-5. **Claude Code hooks** as an optional, documented event channel.
-6. **Personalities**: alternative line sets per locale (polite, savage, pirate…).
-7. **macOS** (the core is platform-neutral; overlay and audio output need a port).
-8. Cursor/Windsurf (state lives in SQLite; harder).
+7. **Claude Code hooks** as an optional, documented event channel.
+8. **Personalities**: alternative line sets per locale (polite, savage, pirate…).
+9. **macOS** (the core is platform-neutral; overlay and audio output need a port).
+10. Cursor/Windsurf (state lives in SQLite; harder).
 
 ## Decisions
 

@@ -1,4 +1,4 @@
-//! Scans `~/.claude/projects` for transcripts that grew.
+//! Scans `~/.claude/projects` (and any extra Claude folders) for transcripts that grew.
 //!
 //! Polls file sizes twice a second instead of subscribing to file-system events:
 //! a few hundred `stat` calls cost next to nothing and never miss a change.
@@ -11,16 +11,31 @@ use std::time::SystemTime;
 use crate::transcript::{Activity, Category, Transcript};
 
 pub struct Watcher {
-    root: PathBuf,
+    roots: Vec<PathBuf>,
     started: SystemTime,
-    transcripts: HashMap<PathBuf, Transcript>,
+    transcripts: HashMap<PathBuf, Followed>,
+}
+
+struct Followed {
+    transcript: Transcript,
+    /// Session the file belongs to (subagent files count for their parent session).
+    session: String,
+    /// When the file last grew.
+    grew: SystemTime,
+}
+
+/// What a session's transcripts show about it.
+#[derive(Clone, Copy, Debug)]
+pub struct Liveliness {
+    pub last_write: SystemTime,
+    pub command_running: bool,
 }
 
 impl Watcher {
     /// Remember where every existing transcript ends, so old news is never told.
-    pub fn new(root: PathBuf) -> Self {
+    pub fn new(roots: Vec<PathBuf>) -> Self {
         let mut watcher = Self {
-            root,
+            roots,
             started: SystemTime::now(),
             transcripts: HashMap::new(),
         };
@@ -28,10 +43,29 @@ impl Watcher {
             if let Ok(mut file) = File::open(&path)
                 && let Ok(transcript) = Transcript::at_end(&mut file)
             {
-                watcher.transcripts.insert(path, transcript);
+                let grew = modified(&path).unwrap_or(watcher.started);
+                watcher
+                    .transcripts
+                    .insert(path.clone(), Followed::new(transcript, &path, grew));
             }
         }
         watcher
+    }
+
+    /// The latest write and running commands across a session's transcripts.
+    pub fn liveliness(&self, session: &str) -> Option<Liveliness> {
+        self.transcripts
+            .values()
+            .filter(|f| f.session == session)
+            .fold(None, |found: Option<Liveliness>, f| {
+                let mut live = found.unwrap_or(Liveliness {
+                    last_write: f.grew,
+                    command_running: false,
+                });
+                live.last_write = live.last_write.max(f.grew);
+                live.command_running |= f.transcript.command_running();
+                Some(live)
+            })
     }
 
     pub fn poll(&mut self) -> Vec<(Category, Activity)> {
@@ -42,14 +76,14 @@ impl Watcher {
             if self
                 .transcripts
                 .get(path)
-                .is_some_and(|t| t.offset() == info.len())
+                .is_some_and(|f| f.transcript.offset() == info.len())
             {
                 continue;
             }
             let Ok(mut file) = File::open(path) else {
                 continue;
             };
-            let transcript = match self.transcripts.entry(path.clone()) {
+            let followed = match self.transcripts.entry(path.clone()) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::hash_map::Entry::Vacant(entry) => {
                     // Files created after start-up are read from the top; older ones skip their history.
@@ -62,10 +96,11 @@ impl Watcher {
                             Err(_) => continue,
                         }
                     };
-                    entry.insert(transcript)
+                    entry.insert(Followed::new(transcript, path, self.started))
                 }
             };
-            if let Ok(found) = transcript.read(&mut file) {
+            followed.grew = SystemTime::now();
+            if let Ok(found) = followed.transcript.read(&mut file) {
                 events.extend(found);
             }
         }
@@ -78,7 +113,7 @@ impl Watcher {
     /// `<project>/<session>.jsonl` and `<project>/<session>/subagents/<agent>.jsonl`.
     fn files(&self) -> Vec<PathBuf> {
         let mut found = Vec::new();
-        for project in subdirectories(&self.root) {
+        for project in self.roots.iter().flat_map(|root| subdirectories(root)) {
             for entry in entries(&project) {
                 if entry.extension().is_some_and(|ext| ext == "jsonl") {
                     found.push(entry);
@@ -92,6 +127,38 @@ impl Watcher {
         }
         found
     }
+}
+
+impl Followed {
+    fn new(transcript: Transcript, path: &Path, grew: SystemTime) -> Self {
+        Self {
+            transcript,
+            session: session_of(path),
+            grew,
+        }
+    }
+}
+
+/// `<project>/<session>.jsonl` → session; `<project>/<session>/subagents/<agent>.jsonl` → session.
+fn session_of(path: &Path) -> String {
+    let in_subagents = path
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == "subagents");
+    let named = if in_subagents {
+        path.parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+    } else {
+        path.file_stem()
+    };
+    named
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    path.metadata().and_then(|m| m.modified()).ok()
 }
 
 fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> {
@@ -126,7 +193,7 @@ mod tests {
         let existing = project.join("existing.jsonl");
         std::fs::write(&existing, tool("old", "Grep", false)).unwrap();
 
-        let mut watcher = Watcher::new(root.clone());
+        let mut watcher = Watcher::new(vec![root.clone()]);
         assert!(watcher.poll().is_empty());
 
         std::fs::OpenOptions::new()
@@ -161,6 +228,9 @@ mod tests {
             ]
         );
         assert!(watcher.poll().is_empty());
+        assert!(watcher.liveliness("session").is_some());
+        assert!(watcher.liveliness("fresh").is_some());
+        assert!(watcher.liveliness("nobody").is_none());
         std::fs::remove_dir_all(root).ok();
     }
 }

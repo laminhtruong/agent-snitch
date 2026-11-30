@@ -20,6 +20,20 @@ pub fn action_key(action: Action) -> &'static str {
         Action::Web => "web",
         Action::Spawn => "spawn",
         Action::Done => "done",
+        Action::WaitPermission => "waiting_permission",
+        Action::WaitPlan => "waiting_plan",
+        Action::WaitQuestion => "waiting_question",
+        Action::StuckCommand => "stuck_command",
+        Action::StuckQuiet => "stuck_quiet",
+    }
+}
+
+/// The event a character reacts to; the waits and the stuck reports share one face each.
+pub fn reaction_key(action: Action) -> &'static str {
+    match action {
+        Action::WaitPermission | Action::WaitPlan | Action::WaitQuestion => "waiting",
+        Action::StuckCommand | Action::StuckQuiet => "stuck",
+        other => action_key(other),
     }
 }
 
@@ -144,7 +158,20 @@ impl Commentator {
                 say("error_repeat", &story_lines.error_repeat, repeats)
             );
         }
-        let sentence = capitalize(&sentence.replace("{who}", who).replace("{file}", &file));
+        let place = if activity.project.is_empty() {
+            String::new()
+        } else {
+            locale.ui.place.replace(
+                "{name}",
+                &spoken_filename(&activity.project, &locale.meta.dot),
+            )
+        };
+        let sentence = capitalize(
+            &sentence
+                .replace("{who}", who)
+                .replace("{file}", &file)
+                .replace("{where}", &place),
+        );
         let opener = say("openers", &locale.talk.openers, 0);
         let quip = say(&format!("{key}.quips"), &entry.quips, 0);
         format!("{opener} {sentence}. {quip}")
@@ -300,6 +327,34 @@ mod tests {
         };
         let text = commentator.describe(Category::Progress, &batch(&[web]));
         assert!(text.contains("Đàn em của Claude"), "{text}");
+    }
+
+    #[test]
+    fn names_the_project_only_when_given() {
+        let mut commentator = Commentator::new(locale("en"));
+        let mut attention = crate::announcer::Announcer::new(60.0);
+        let wait = Activity {
+            project: "agent-snitch".into(),
+            ..Activity::new(Action::WaitPermission)
+        };
+        attention.accept(Category::Attention, wait, 0.0);
+        let text =
+            commentator.describe(Category::Attention, &attention.next_report(0.0).unwrap().1);
+        assert!(text.contains("in agent snitch"), "{text}");
+        assert!(!text.contains('{'), "{text}");
+        attention.accept(
+            Category::Attention,
+            Activity::new(Action::StuckQuiet),
+            100.0,
+        );
+        let text = commentator.describe(
+            Category::Attention,
+            &attention.next_report(100.0).unwrap().1,
+        );
+        assert!(
+            !text.contains("agent snitch") && !text.contains('{'),
+            "{text}"
+        );
     }
 
     #[test]
