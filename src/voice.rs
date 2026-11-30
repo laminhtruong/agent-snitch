@@ -1,14 +1,11 @@
-//! Gecko's voice: offline text-to-speech on a thread of its own.
+//! Gecko's voice, on a thread of its own.
 //!
-//! The model is loaded when the app starts (downloading the built-in Supertonic 3 voice
-//! on first run), unloaded after a few quiet minutes to give memory back, and loaded
-//! again in under a second when there is something to say.
-//!
-//! The `babble` voice needs no model at all: it turns each syllable into a short
-//! pitched blip, cartoon style, in any language.
+//! The default is babble: no model at all, each syllable becomes a short pitched blip,
+//! cartoon style, in any language. Users who want real words can plug in a sherpa-onnx
+//! text-to-speech model; it is loaded when the app starts, unloaded after a few quiet
+//! minutes to give memory back, and loaded again in under a second when needed.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -16,70 +13,32 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sha2::{Digest, Sha256};
 use sherpa_onnx::{
     GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKittenModelConfig,
     OfflineTtsKokoroModelConfig, OfflineTtsMatchaModelConfig, OfflineTtsModelConfig,
     OfflineTtsSupertonicModelConfig, OfflineTtsVitsModelConfig,
 };
 
-use crate::config::{ModelConfig, VoiceConfig, model_dir};
+use crate::config::{ModelConfig, VoiceConfig};
 
-const SUPERTONIC_NAME: &str = "Supertonic 3";
-const SUPERTONIC_URL: &str = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/";
-/// File name, size in bytes, SHA-256. Order matches the sherpa-onnx config fields.
-const SUPERTONIC_FILES: [(&str, u64, &str); 7] = [
-    (
-        "duration_predictor.int8.onnx",
-        3700147,
-        "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
-    ),
-    (
-        "text_encoder.int8.onnx",
-        36416150,
-        "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff",
-    ),
-    (
-        "vector_estimator.int8.onnx",
-        78400833,
-        "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd",
-    ),
-    (
-        "vocoder.int8.onnx",
-        25991073,
-        "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152",
-    ),
-    (
-        "tts.json",
-        8253,
-        "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09",
-    ),
-    (
-        "unicode_indexer.bin",
-        262144,
-        "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30",
-    ),
-    (
-        "voice.bin",
-        517168,
-        "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
-    ),
-];
-/// Languages Supertonic 3 accepts (as reported by sherpa-onnx 2.0.3).
-const SUPERTONIC_LANGS: [&str; 31] = [
-    "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hi", "hr", "hu",
-    "id", "it", "lt", "lv", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "tr", "uk", "vi",
+/// Files of a Supertonic model folder, in the order of the sherpa-onnx config fields.
+const SUPERTONIC_FILES: [&str; 7] = [
+    "duration_predictor.int8.onnx",
+    "text_encoder.int8.onnx",
+    "vector_estimator.int8.onnx",
+    "vocoder.int8.onnx",
+    "tts.json",
+    "unicode_indexer.bin",
+    "voice.bin",
 ];
 
 /// What the voice is doing, for the menu. The UI turns it into words in the current locale.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status {
     Preparing,
-    Downloading(u32),
     Loading,
     Ready(String),
     Sleeping(String),
-    Unsupported(String),
     Failed(String),
 }
 
@@ -298,7 +257,12 @@ impl Worker {
                 self.playing = None;
                 self.finish_one();
             }
-            if self.playing.is_none()
+            let has_model = self
+                .engine
+                .as_ref()
+                .is_some_and(|e| matches!(e.synth, Synth::Model { .. }));
+            if has_model
+                && self.playing.is_none()
                 && last_used.elapsed()
                     > Duration::from_secs(self.config.unload_after_seconds.max(10))
                 && let Some(engine) = self.engine.take()
@@ -531,105 +495,91 @@ fn build_engine(
         provider: Some("cpu".into()),
         ..Default::default()
     };
-    let name;
-    if let Some(custom) = &config.model
-        && custom.kind == "babble"
-    {
-        return Ok(Engine {
-            synth: Synth::Babble {
-                speaker: config.speaker,
-                speed: config.speed,
-            },
-            name: "Babble".into(),
-        });
-    }
-    match &config.model {
-        None => {
-            name = SUPERTONIC_NAME.to_owned();
-            if !SUPERTONIC_LANGS.contains(&language) {
-                return Err(Status::Unsupported(name));
-            }
-            let folder = model_dir().join("supertonic-3-int8");
-            download_supertonic(&folder, status).map_err(Status::Failed)?;
+    let custom = match &config.model {
+        Some(custom) if custom.kind != "babble" => custom,
+        _ => {
+            return Ok(Engine {
+                synth: Synth::Babble {
+                    speaker: config.speaker,
+                    speed: config.speed,
+                },
+                name: "Babble".into(),
+            });
+        }
+    };
+    let name = custom_name(custom);
+    let path = |field: &Option<String>| custom.path(field);
+    match custom.kind.as_str() {
+        "supertonic" => {
+            let folder = custom
+                .folder
+                .clone()
+                .ok_or_else(|| Status::Failed("supertonic needs a folder".into()))?;
             model.supertonic = supertonic_files(&folder);
-            set_supertonic_options(&mut generation, config, language);
+            let lang = custom.lang.as_deref().unwrap_or(language);
+            set_supertonic_options(&mut generation, config, lang);
         }
-        Some(custom) => {
-            name = custom_name(custom);
-            let path = |field: &Option<String>| custom.path(field);
-            match custom.kind.as_str() {
-                "supertonic" => {
-                    let folder = custom
-                        .folder
-                        .clone()
-                        .ok_or_else(|| Status::Failed("supertonic needs a folder".into()))?;
-                    model.supertonic = supertonic_files(&folder);
-                    let lang = custom.lang.as_deref().unwrap_or(language);
-                    set_supertonic_options(&mut generation, config, lang);
-                }
-                "vits" | "piper" => {
-                    model.vits = OfflineTtsVitsModelConfig {
-                        model: path(&custom.model),
-                        lexicon: path(&custom.lexicon),
-                        tokens: path(&custom.tokens),
-                        data_dir: path(&custom.data_dir),
-                        dict_dir: path(&custom.dict_dir),
-                        ..Default::default()
-                    }
-                }
-                "matcha" => {
-                    model.matcha = OfflineTtsMatchaModelConfig {
-                        acoustic_model: path(&custom.acoustic_model),
-                        vocoder: path(&custom.vocoder),
-                        lexicon: path(&custom.lexicon),
-                        tokens: path(&custom.tokens),
-                        data_dir: path(&custom.data_dir),
-                        dict_dir: path(&custom.dict_dir),
-                        ..Default::default()
-                    }
-                }
-                "kokoro" => {
-                    model.kokoro = OfflineTtsKokoroModelConfig {
-                        model: path(&custom.model),
-                        voices: path(&custom.voices),
-                        tokens: path(&custom.tokens),
-                        data_dir: path(&custom.data_dir),
-                        dict_dir: path(&custom.dict_dir),
-                        lexicon: path(&custom.lexicon),
-                        lang: custom.lang.clone(),
-                        ..Default::default()
-                    }
-                }
-                "kitten" => {
-                    model.kitten = OfflineTtsKittenModelConfig {
-                        model: path(&custom.model),
-                        voices: path(&custom.voices),
-                        tokens: path(&custom.tokens),
-                        data_dir: path(&custom.data_dir),
-                        lexicon: path(&custom.lexicon),
-                        ..Default::default()
-                    }
-                }
-                other => return Err(Status::Failed(format!("unknown model kind \"{other}\""))),
-            }
-            let fields = [
-                &custom.model,
-                &custom.tokens,
-                &custom.data_dir,
-                &custom.lexicon,
-                &custom.dict_dir,
-                &custom.voices,
-                &custom.acoustic_model,
-                &custom.vocoder,
-            ];
-            if let Some(missing) = fields
-                .into_iter()
-                .filter_map(path)
-                .find(|p| !Path::new(p).exists())
-            {
-                return Err(Status::Failed(format!("not found: {missing}")));
+        "vits" | "piper" => {
+            model.vits = OfflineTtsVitsModelConfig {
+                model: path(&custom.model),
+                lexicon: path(&custom.lexicon),
+                tokens: path(&custom.tokens),
+                data_dir: path(&custom.data_dir),
+                dict_dir: path(&custom.dict_dir),
+                ..Default::default()
             }
         }
+        "matcha" => {
+            model.matcha = OfflineTtsMatchaModelConfig {
+                acoustic_model: path(&custom.acoustic_model),
+                vocoder: path(&custom.vocoder),
+                lexicon: path(&custom.lexicon),
+                tokens: path(&custom.tokens),
+                data_dir: path(&custom.data_dir),
+                dict_dir: path(&custom.dict_dir),
+                ..Default::default()
+            }
+        }
+        "kokoro" => {
+            model.kokoro = OfflineTtsKokoroModelConfig {
+                model: path(&custom.model),
+                voices: path(&custom.voices),
+                tokens: path(&custom.tokens),
+                data_dir: path(&custom.data_dir),
+                dict_dir: path(&custom.dict_dir),
+                lexicon: path(&custom.lexicon),
+                lang: custom.lang.clone(),
+                ..Default::default()
+            }
+        }
+        "kitten" => {
+            model.kitten = OfflineTtsKittenModelConfig {
+                model: path(&custom.model),
+                voices: path(&custom.voices),
+                tokens: path(&custom.tokens),
+                data_dir: path(&custom.data_dir),
+                lexicon: path(&custom.lexicon),
+                ..Default::default()
+            }
+        }
+        other => return Err(Status::Failed(format!("unknown model kind \"{other}\""))),
+    }
+    let fields = [
+        &custom.model,
+        &custom.tokens,
+        &custom.data_dir,
+        &custom.lexicon,
+        &custom.dict_dir,
+        &custom.voices,
+        &custom.acoustic_model,
+        &custom.vocoder,
+    ];
+    if let Some(missing) = fields
+        .into_iter()
+        .filter_map(path)
+        .find(|p| !Path::new(p).exists())
+    {
+        return Err(Status::Failed(format!("not found: {missing}")));
     }
     status(Status::Loading);
     let tts = OfflineTts::create(&OfflineTtsConfig {
@@ -655,7 +605,7 @@ fn supertonic_files(folder: &Path) -> OfflineTtsSupertonicModelConfig {
     let file = |index: usize| {
         Some(
             folder
-                .join(SUPERTONIC_FILES[index].0)
+                .join(SUPERTONIC_FILES[index])
                 .to_string_lossy()
                 .into_owned(),
         )
@@ -686,79 +636,6 @@ fn custom_name(custom: &ModelConfig) -> String {
         Some(stem) => format!("{} · {stem}", custom.kind),
         None => custom.kind.clone(),
     }
-}
-
-/// Fetch any missing or incomplete Supertonic file, checking size and SHA-256.
-fn download_supertonic(folder: &Path, status: &dyn Fn(Status)) -> Result<(), String> {
-    let missing: Vec<_> = SUPERTONIC_FILES
-        .iter()
-        .filter(|(name, size, _)| {
-            std::fs::metadata(folder.join(name)).map(|m| m.len()).ok() != Some(*size)
-        })
-        .collect();
-    if missing.is_empty() {
-        return Ok(());
-    }
-    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let total: u64 = missing.iter().map(|(_, size, _)| size).sum();
-    let mut done = 0u64;
-    status(Status::Downloading(0));
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(20)))
-            .timeout_per_read(Some(Duration::from_secs(30)))
-            .build(),
-    );
-    for (name, size, checksum) in missing {
-        let url = format!("{SUPERTONIC_URL}{name}?download=true");
-        let response = agent
-            .get(&url)
-            .call()
-            .map_err(|e| format!("download: {e}"))?;
-        let mut reader = response.into_body().into_reader();
-        let temporary = folder.join(format!("{name}.part"));
-        let mut output = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
-        let mut digest = Sha256::new();
-        let mut buffer = vec![0u8; 1 << 20];
-        let mut written = 0u64;
-        let result = loop {
-            let count = match reader.read(&mut buffer) {
-                Ok(0) => break Ok(()),
-                Ok(count) => count,
-                Err(error) => break Err(format!("download: {error}")),
-            };
-            written += count as u64;
-            if written > *size {
-                break Err(format!("{name} is larger than expected"));
-            }
-            digest.update(&buffer[..count]);
-            if let Err(error) = output.write_all(&buffer[..count]) {
-                break Err(error.to_string());
-            }
-            status(Status::Downloading(((done + written) * 100 / total) as u32));
-        };
-        drop(output);
-        let verified = result.and_then(|()| {
-            let actual: String = digest
-                .finalize()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
-            if written == *size && actual == *checksum {
-                Ok(())
-            } else {
-                Err(format!("{name} failed its checksum"))
-            }
-        });
-        if let Err(error) = verified.and_then(|()| {
-            std::fs::rename(&temporary, folder.join(name)).map_err(|e| e.to_string())
-        }) {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(error);
-        }
-        done += size;
-    }
-    Ok(())
 }
 
 /// Hand unused pages back to Windows after the model is dropped.

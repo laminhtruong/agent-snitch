@@ -314,7 +314,7 @@ fn main() {
         let voice = Voice::spawn(voice_config, language);
         voice.say(commentator.demo());
         voice.wait();
-        if let voice::Status::Unsupported(_) | voice::Status::Failed(_) = voice.status() {
+        if let voice::Status::Failed(_) = voice.status() {
             eprintln!("{:?}", voice.status());
             std::process::exit(1);
         }

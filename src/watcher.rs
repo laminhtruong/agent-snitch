@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::transcript::{Activity, Category, Transcript};
 
@@ -86,8 +86,11 @@ impl Watcher {
             let followed = match self.transcripts.entry(path.clone()) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::hash_map::Entry::Vacant(entry) => {
-                    // Files created after start-up are read from the top; older ones skip their history.
-                    let fresh = info.modified().is_ok_and(|time| time >= self.started);
+                    // Files created after start-up are read from the top; older ones skip their
+                    // history. File times can be coarse, so allow a little slack.
+                    let fresh = info
+                        .modified()
+                        .is_ok_and(|time| time + Duration::from_secs(2) >= self.started);
                     let transcript = if fresh {
                         Transcript::from_start()
                     } else {

@@ -14,13 +14,13 @@ about it out loud, so you can look away from the terminal.
 >
 > *"Ding ding! Claude in agent snitch is waiting for your permission. Go on, take a look."*
 
-- **Offline and free.** No API key, no tokens, nothing leaves your machine. The voice is
-  synthesised locally.
+- **Offline and free.** No API key, no tokens, no download, nothing leaves your machine.
+  Gecko babbles in cartoon gibberish, in any language.
 - **Calls you when it matters.** A chime and a heads-up when a session waits for your
   permission, a plan approval or an answer, and when one seems stuck.
 - **Hands off.** It only reads the files your agent already writes. No hooks, no
   agent configuration.
-- **Small.** One ~23 MB executable. While quiet it unloads its voice and needs about 20 MB of memory.
+- **Small.** One executable that needs about 20 MB of memory.
 - **Localised.** English and Vietnamese built in. Add a language or rewrite every line
   with a TOML file.
 - **Alive.** Gecko blinks, follows your mouse with its eyes, moves its mouth with the
@@ -28,9 +28,8 @@ about it out loud, so you can look away from the terminal.
   when they pass, dizzy when you drag it around.
 - **Bring your own character.** Gecko, Parrot, Cat, Penguin and Capybara are built in; drop in a folder of
   layered art (SVG or PNG) to add your own.
-- **Bring your own voice.** Any sherpa-onnx TTS model (VITS/Piper, Matcha, Kokoro,
-  Kitten, Supertonic), globally or per language, or cartoon *babble* that needs no
-  download and speaks every language.
+- **Bring your own voice.** Want real words? Plug in any sherpa-onnx TTS model
+  (VITS/Piper, Matcha, Kokoro, Kitten, Supertonic), globally or per language.
 
 Currently supports **Claude Code** (including its subagents, several sessions at once and
 extra accounts in `~/.claude-<name>`) on **Windows 10/11**.
@@ -59,9 +58,8 @@ cargo build --release
 target/release/agent-snitch.exe
 ```
 
-The first build downloads the sherpa-onnx native libraries. The first run downloads the
-Supertonic 3 voice (about 139 MiB, checked against SHA-256) into
-`%LOCALAPPDATA%\AgentSnitch`; after that everything works offline.
+The first build downloads the sherpa-onnx native libraries (used only for voice models
+you add yourself). The app itself downloads nothing.
 
 ## Use
 
@@ -95,14 +93,27 @@ A new language works the same way: `ja.toml` with a `[meta]` table (`name`,
 
 ### Voice
 
-`config.toml` is created on first run with every option explained. The built-in voice,
-Supertonic 3, speaks 31 languages, including English, Vietnamese, Japanese, Korean,
-French, German and Spanish, but not Chinese or Thai. For those, or simply a voice you
-like better, point Gecko at a
-[sherpa-onnx model](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html):
+`config.toml` is created on first run with every option explained. By default Gecko
+babbles: one pitched blip per syllable, in any language, with lip-sync, nothing to
+download. `speaker` (0 to 9) sets the pitch:
 
 ```toml
-# Use a Piper voice for Chinese only
+[voice]
+speaker = 3
+speed = 1.2
+```
+
+For real words, download a
+[sherpa-onnx model](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html)
+and point Gecko at it, for every language or just one. Supertonic 3, for example, speaks
+31 languages including English and Vietnamese:
+
+```toml
+[voice.model]
+kind = "supertonic"
+folder = 'D:\tts\sherpa-onnx-supertonic-3-tts-int8-2026-05-11'
+
+# A Piper voice for Chinese only; other languages keep the voice above
 [voices.zh.model]
 kind = "vits"
 folder = 'D:\tts\vits-piper-zh_CN-huayan-medium'
@@ -111,15 +122,7 @@ tokens = "tokens.txt"
 data_dir = "espeak-ng-data"
 ```
 
-No download at all: set the voice to *babble*, one pitched blip per syllable, in any
-language, with lip-sync. `speaker` (0 to 9) sets the pitch.
-
-```toml
-[voice]
-speaker = 3
-[voice.model]
-kind = "babble"
-```
+A model is unloaded after five quiet minutes to give its memory back.
 
 ### Characters
 
@@ -167,7 +170,7 @@ eyes and mouths are hand-written SVG so they line up exactly and can move.
 | [`src/announcer.rs`](src/announcer.rs) | Decides what to say and when |
 | [`src/commentary.rs`](src/commentary.rs) | Builds the sentence from locale lines |
 | [`src/locale.rs`](src/locale.rs) | Loads and layers locale files |
-| [`src/voice.rs`](src/voice.rs) | Downloads, loads, unloads and plays the voice; babble and the chime |
+| [`src/voice.rs`](src/voice.rs) | Babble, the chime, and loading, unloading and playing a voice model |
 | [`src/character.rs`](src/character.rs) | Loads characters, rasterises their parts (resvg), draws a pose |
 | [`src/animator.rs`](src/animator.rs) | Blinks, glances, lip-sync, reactions, squash and stretch |
 | [`src/overlay.rs`](src/overlay.rs) | The on-screen character (Win32 layered window, per-monitor DPI) and its menu |
@@ -178,8 +181,7 @@ Run the tests with `cargo test`.
 ## Privacy
 
 Agent Snitch reads Claude Code transcripts and session status files on your machine and
-never sends them anywhere. The only network access is the one-time voice download from
-Hugging Face (none at all with the babble voice).
+never sends them anywhere. It makes no network connections at all.
 
 ## Roadmap
 
@@ -192,6 +194,5 @@ languages and characters are especially welcome and need no Rust.
 
 ## License
 
-[MIT](LICENSE). The built-in Supertonic 3 voice is downloaded at run time and comes with
-its own license; check it before redistributing the model files. Agent Snitch is not
-affiliated with Anthropic.
+[MIT](LICENSE). Voice models you plug in come with their own licenses. Agent Snitch is
+not affiliated with Anthropic.

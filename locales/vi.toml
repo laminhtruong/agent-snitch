@@ -14,7 +14,7 @@
 
 [meta]
 name = "Tiếng Việt"
-# Language code passed to the Supertonic voice.
+# Language code passed to multi-language voice models (Supertonic, Kokoro).
 voice_lang = "vi"
 # "vi" spells numbers out in Vietnamese; "digits" keeps them as digits.
 numbers = "vi"
@@ -41,11 +41,9 @@ open_config = "Mở thư mục cấu hình"
 reload = "Tải lại cấu hình và lời thoại"
 quit = "Thoát"
 status_preparing = "Đang chuẩn bị giọng…"
-status_downloading = "Đang tải giọng lần đầu… {n}%"
 status_loading = "Đang khởi động giọng…"
-status_ready = "Giọng offline · {name}"
+status_ready = "Giọng · {name}"
 status_sleeping = "Giọng đang nghỉ · {name}"
-status_unsupported = "Giọng {name} chưa nói được ngôn ngữ này · gắn model riêng trong cấu hình"
 status_failed = "Chưa mở được giọng · {reason}"
 
 [talk]

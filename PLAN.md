@@ -23,7 +23,7 @@ Rust rewrite done; the Python prototype was removed (it remains in git history).
 | Pacing | 5 switches (needs you, progress, errors, every action, turn finished); batching, stale-drop, de-duplication |
 | Commentary | opener + event + quip, never the same line twice in a row; read counts, failure streaks, "finally passed after N failures" |
 | Localisation | `en`, `vi` built in; user files override per key or add languages; follows the Windows locale or the menu choice |
-| Voice | Supertonic 3 (31 languages) auto-downloaded with SHA-256 check; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; model-free babble for any language; unloads after 5 idle minutes |
+| Voice | Babble by default: no model, no download, any language, lip-synced; optional sherpa-onnx models (VITS/Piper, Matcha, Kokoro, Kitten, Supertonic), global or per language, unloaded after 5 idle minutes |
 | Overlay | Win32 layered window with per-pixel alpha, per-monitor DPI (crisp at any scaling), drag, poke, localised right-click menu, single instance, position remembered |
 | Characters | Layered SVG/PNG parts + `character.toml`; Gecko, Parrot, Cat, Penguin and Capybara built in, user folders add or replace; character menu; `--sheet` preview |
 | Animation | Random blinks, eyes follow the mouse then glance around, lip-sync from the voice's loudness envelope, per-event expressions with priority and motion (hop, jolt, shake, wiggle, dangle…), falls asleep when idle; 30 fps while moving, 10 fps while breathing |
@@ -33,12 +33,10 @@ Rust rewrite done; the Python prototype was removed (it remains in git history).
 
 | | Value |
 | :--- | :--- |
-| Executable | 23.5 MB, static C runtime, depends only on system DLLs |
+| Executable | 22.4 MB (mostly ONNX Runtime for optional models), static C runtime, depends only on system DLLs |
 | Drawing a frame | ~0.6 ms (Gecko at 150% scaling) |
-| Voice load | 0.6 s (reload after unload 0.85 s) |
-| Synthesis | 1.0–2.5 s for 8.5 s of audio |
-| Memory while talking | ~270–330 MB (the ONNX model) |
-| Memory after unload | ~17–20 MB private |
+| Babble | instant, ~20 MB private memory while talking or quiet |
+| With Supertonic 3 | load 0.6 s, 1.0–2.5 s to synthesise 8.5 s of audio, ~270–330 MB while loaded |
 
 Language choice does not change speed: the heavy part is ONNX Runtime either way. Rust
 was chosen for a small single binary, low idle memory and direct Win32 access.
@@ -50,7 +48,7 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
 | Claude Code's transcript format is internal and may change | Lenient parsing; tests on representative records; optional hooks channel (below) |
 | The session status file is internal too | Every field optional; only files of live processes count; without it the other reports still work |
 | Unsigned executables trigger SmartScreen | Ship through package managers (no browser download mark); SignPath Foundation offers free signing for open source |
-| Built-in voice lacks Chinese and Thai | Per-language custom models |
+| Babble carries no words: you hear that something happened, the face and a chime say what | Optional voice models for real words; a speech bubble (Next) |
 
 ## Next
 
@@ -58,7 +56,6 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
    on tags and distribute through Scoop/winget and a PyPI wheel via `maturin`
    (`uv tool install agent-snitch`).
 2. **Speech bubble** showing the last line next to Gecko, and a "mute for 30 minutes" item.
-   A babble toggle in the menu.
 3. **Session recap** when a turn ends: files changed, errors, tokens; a context-left warning
    before compaction.
 4. **Character voices**: let a character suggest a speaker and speed.

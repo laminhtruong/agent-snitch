@@ -17,14 +17,6 @@ pub fn data_dir() -> PathBuf {
     base.join("AgentSnitch")
 }
 
-/// Downloaded voice models are big, so they go to the local (non-roaming) profile.
-pub fn model_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(data_dir);
-    base.join("AgentSnitch")
-}
-
 fn home() -> PathBuf {
     PathBuf::from(
         std::env::var_os("USERPROFILE")
@@ -129,7 +121,7 @@ pub struct VoiceConfig {
     pub threads: i32,
     /// Unload the model after this many quiet seconds to give memory back.
     pub unload_after_seconds: u64,
-    /// A sherpa-onnx model of your own; when absent, Supertonic 3 is downloaded and used.
+    /// A sherpa-onnx model for real words; when absent, Gecko babbles.
     pub model: Option<ModelConfig>,
 }
 
@@ -221,27 +213,28 @@ long_command_seconds = 90    # a command is still running
 quiet_seconds = 180          # working, but nothing new for this long
 
 [voice]
-# The built-in voice is Supertonic 3, downloaded once (about 139 MiB) and run offline.
-# It speaks 31 languages, including English, Vietnamese, Japanese, Korean, French,
-# German and Spanish, but not Chinese or Thai.
-speaker = 1      # Supertonic has 10 speakers: 0 to 9
+# Gecko babbles by default: cartoon gibberish, one blip per syllable, in any language,
+# with nothing to download and almost no memory.
+speaker = 1      # babble pitch, 0 (low) to 9 (high); the speaker id for a model
 speed = 1.08
+
+# Settings that only matter with a model of your own (below):
 steps = 6        # Supertonic quality steps; more is smoother but slower
 threads = 2
-unload_after_seconds = 300   # free ~250 MB of memory after 5 quiet minutes
+unload_after_seconds = 300   # give the model's memory back after 5 quiet minutes
 
-# No download, any language, almost no memory: cartoon gibberish instead of words.
-# speaker sets the pitch (0 low to 9 high).
+# For real words, use a sherpa-onnx text-to-speech model for every language:
 # [voice.model]
-# kind = "babble"
-
-# To use your own sherpa-onnx model for every language, uncomment and edit:
-# [voice.model]
-# kind = "vits"   # supertonic | vits (also Piper) | matcha | kokoro | kitten
+# kind = "vits"   # vits (also Piper) | matcha | kokoro | kitten | supertonic
 # folder = 'D:\tts\vits-piper-en_US-amy-low'
 # model = "en_US-amy-low.onnx"
 # tokens = "tokens.txt"
 # data_dir = "espeak-ng-data"
+
+# Supertonic 3 speaks 31 languages, including English and Vietnamese:
+# [voice.model]
+# kind = "supertonic"
+# folder = 'D:\tts\sherpa-onnx-supertonic-3-tts-int8-2026-05-11'
 
 # Or give one language its own voice, keyed by locale code:
 # [voices.zh]

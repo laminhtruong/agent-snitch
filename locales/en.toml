@@ -10,7 +10,7 @@
 
 [meta]
 name = "English"
-# Language code passed to the Supertonic voice.
+# Language code passed to multi-language voice models (Supertonic, Kokoro).
 voice_lang = "en"
 # "digits" keeps numbers as digits; "vi" spells them out in Vietnamese.
 numbers = "digits"
@@ -37,11 +37,9 @@ open_config = "Open settings folder"
 reload = "Reload settings and lines"
 quit = "Quit"
 status_preparing = "Getting the voice ready…"
-status_downloading = "Downloading the voice (first run)… {n}%"
 status_loading = "Starting the voice…"
-status_ready = "Offline voice · {name}"
+status_ready = "Voice · {name}"
 status_sleeping = "Voice resting · {name}"
-status_unsupported = "{name} can't speak this language · add your own model in settings"
 status_failed = "Couldn't start the voice · {reason}"
 
 [talk]
