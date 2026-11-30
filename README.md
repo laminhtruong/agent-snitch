@@ -51,8 +51,12 @@ timings are in `config.toml` under `[attention]`.
 
 ## Install
 
-There is no release build yet. Build from source with the
-[Rust toolchain](https://rustup.rs) and the Visual Studio C++ build tools:
+Download `agent-snitch.exe` from the
+[latest release](https://github.com/laminhtruong/agent-snitch/releases/latest) and run it;
+there is nothing to install.
+
+Or build from source with the [Rust toolchain](https://rustup.rs) and the Visual Studio
+C++ build tools:
 
 ```sh
 cargo build --release
