@@ -43,3 +43,16 @@ working on events or lines. CI runs the same checks on every pull request.
 - Update the README or `PLAN.md` when a user-visible feature changes.
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
+
+## Releasing
+
+Bump `version` in `Cargo.toml`, commit, then tag and push:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+CI checks that the tag matches `Cargo.toml`, builds, tests, and attaches
+`agent-snitch.exe` and its SHA-256 to a draft release with generated notes. Edit the
+notes and publish the draft on GitHub.

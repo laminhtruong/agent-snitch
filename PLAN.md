@@ -22,12 +22,14 @@ Rust rewrite done; the Python prototype was removed (it remains in git history).
 | Needs you / stuck | Reads `~/.claude/sessions/<pid>.json` (`status`, `waitingFor`): permission, plan approval, question after 6 s, one reminder after 2 min; long command (90 s), silent working session (3 min); chime first; names the project when several sessions run; `~/.claude-<name>` accounts and extra folders |
 | Pacing | 5 switches (needs you, progress, errors, every action, turn finished); batching, stale-drop, de-duplication |
 | Commentary | opener + event + quip, never the same line twice in a row; read counts, failure streaks, "finally passed after N failures" |
-| Localisation | `en`, `vi` built in; user files override per key or add languages; follows the Windows locale or the menu choice |
-| Voice | Supertonic 3 (31 languages) auto-downloaded with SHA-256 check; pitched up into a cartoon voice (`pitch`, pace kept); custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; model-free babble for any language; unloads after 5 idle minutes |
+| Localisation | `en`, `vi` built in; lines can say `{me}` (the character's name); user files override per key or add languages; follows the Windows locale or the menu choice |
+| Voice | Supertonic 3 (31 languages), or Piper vais1000 for Vietnamese, auto-downloaded with SHA-256 check; pitched up into a cartoon voice (`pitch`, pace kept); Vietnamese text turned into phonemes for Piper voices; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; model-free babble for any language; unloads after 5 idle minutes |
+| Settings | Settings window (double-click or menu): language, character, what to speak about, voice model, speaker, speed, pitch, adding a model of your own |
 | Overlay | Win32 layered window with per-pixel alpha, per-monitor DPI (crisp at any scaling), drag, poke, localised right-click menu, single instance, position remembered |
 | Characters | Layered SVG/PNG parts + `character.toml`; Gecko, Parrot, Cat, Penguin and Capybara built in, user folders add or replace; character menu; `--sheet` preview |
 | Animation | Random blinks, eyes follow the mouse then glance around, lip-sync from the voice's loudness envelope, per-event expressions with priority and motion (hop, jolt, shake, wiggle, dangle…), falls asleep when idle; 30 fps while moving, 10 fps while breathing |
-| Tests | 35 unit tests (`cargo test`) |
+| Tests | 43 unit tests (`cargo test`) |
+| Release | v0.1.0 published; pushing a `v*` tag builds, checks the version and attaches the exe and its SHA-256 to a draft release |
 
 ### Measurements (24-thread desktop, Windows 11)
 
@@ -54,9 +56,8 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
 
 ## Next
 
-1. **Release pipeline**: CI builds and tests on every push (done); next, publish binaries
-   on tags and distribute through Scoop/winget and a PyPI wheel via `maturin`
-   (`uv tool install agent-snitch`).
+1. **Distribution**: binaries are published from tags (done); next, a Scoop manifest and
+   winget, then a PyPI wheel via `maturin` (`uv tool install agent-snitch`).
 2. **Speech bubble** showing the last line next to Gecko, and a "mute for 30 minutes" item.
    A babble toggle in the menu.
 3. **Session recap** when a turn ends: files changed, errors, tokens; a context-left warning
