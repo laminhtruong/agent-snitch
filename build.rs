@@ -1,8 +1,12 @@
-//! Embeds the Gecko icon (assets/mascot.png) into the executable.
+//! Embeds the Gecko icon (assets/mascot.png) into the executable, and every file under
+//! `characters/` as the built-in characters.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn main() {
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    embed_characters(&out);
+
     println!("cargo:rerun-if-changed=assets/mascot.png");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -19,7 +23,7 @@ fn main() {
     ico.extend_from_slice(&(png.len() as u32).to_le_bytes());
     ico.extend_from_slice(&22u32.to_le_bytes());
     ico.extend_from_slice(&png);
-    let path = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("mascot.ico");
+    let path = out.join("mascot.ico");
     std::fs::write(&path, ico).unwrap();
 
     let mut resource = winresource::WindowsResource::new();
@@ -27,4 +31,42 @@ fn main() {
     resource.set("FileDescription", "Agent Snitch");
     resource.set("ProductName", "Agent Snitch");
     resource.compile().expect("could not embed the icon");
+}
+
+/// Writes `characters.rs`: `&[(path relative to characters/, bytes)]`.
+fn embed_characters(out: &Path) {
+    println!("cargo:rerun-if-changed=characters");
+    let root = Path::new("characters")
+        .canonicalize()
+        .expect("characters/ is missing");
+    let mut files = Vec::new();
+    collect(&root, &mut files);
+    files.sort();
+    let mut code = String::from("&[\n");
+    for file in files {
+        println!("cargo:rerun-if-changed={}", file.display());
+        let relative = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        code += &format!(
+            "    ({relative:?}, include_bytes!({:?}).as_slice()),\n",
+            file.to_string_lossy()
+        );
+    }
+    code += "]\n";
+    std::fs::write(out.join("characters.rs"), code).unwrap();
+}
+
+fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            println!("cargo:rerun-if-changed={}", path.display());
+            collect(&path, files);
+        } else {
+            files.push(path);
+        }
+    }
 }

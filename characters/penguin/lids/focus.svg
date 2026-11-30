@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 424 460" width="424" height="460">
+<defs><clipPath id="eye0"><ellipse cx="160" cy="158" rx="28" ry="33"/></clipPath><clipPath id="eye1"><ellipse cx="262" cy="158" rx="28" ry="33"/></clipPath></defs>
+<g clip-path="url(#eye0)"><path d="M126,119 L194,119 L194,149.8 Q160,153.1 126,149.8 Z" fill="#fffbf4"/><path d="M132,149.8 Q160,153.1 188,149.8" fill="none" stroke="#0d2208" stroke-width="6.0" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g clip-path="url(#eye0)"><path d="M126,197 L194,197 L194,176.15 Q160,172.2 126,176.15 Z" fill="#fffbf4"/><path d="M132,176.15 Q160,172.2 188,176.15" fill="none" stroke="#0d2208" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g clip-path="url(#eye1)"><path d="M228,119 L296,119 L296,149.8 Q262,153.1 228,149.8 Z" fill="#fffbf4"/><path d="M234,149.8 Q262,153.1 290,149.8" fill="none" stroke="#0d2208" stroke-width="6.0" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g clip-path="url(#eye1)"><path d="M228,197 L296,197 L296,176.15 Q262,172.2 228,176.15 Z" fill="#fffbf4"/><path d="M234,176.15 Q262,172.2 290,176.15" fill="none" stroke="#0d2208" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/></g>
+<ellipse cx="160" cy="158" rx="28" ry="33" fill="none" stroke="#0d2208" stroke-width="5.0" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="262" cy="158" rx="28" ry="33" fill="none" stroke="#0d2208" stroke-width="5.0" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

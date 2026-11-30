@@ -48,6 +48,7 @@ pub struct Ui {
     pub detail: String,
     pub done: String,
     pub language: String,
+    pub character: String,
     pub auto_language: String,
     pub open_config: String,
     pub reload: String,

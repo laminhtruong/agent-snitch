@@ -7,7 +7,7 @@ use crate::announcer::Batch;
 use crate::locale::Locale;
 use crate::transcript::{Action, Activity, Category};
 
-fn action_key(action: Action) -> &'static str {
+pub fn action_key(action: Action) -> &'static str {
     match action {
         Action::Read => "read",
         Action::Search => "search",

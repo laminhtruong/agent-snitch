@@ -2,7 +2,9 @@
 //! gossips about it out loud, offline.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod animator;
 mod announcer;
+mod character;
 mod commentary;
 mod config;
 mod locale;
@@ -18,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use announcer::Announcer;
+use character::Entry;
 use commentary::Commentator;
 use config::{Config, State};
 use locale::{Locale, Locales};
@@ -36,6 +39,10 @@ pub struct App {
     pub reload: AtomicBool,
     /// The language was changed from the menu.
     pub relocale: AtomicBool,
+    /// The character was changed from the menu, or the characters were reloaded.
+    pub recharacter: AtomicBool,
+    /// Events for the character to react to, drained by the window each frame.
+    pub reactions: Mutex<Vec<String>>,
 }
 
 pub struct Inner {
@@ -45,6 +52,7 @@ pub struct Inner {
     pub state: State,
     pub config: Config,
     pub locales: Locales,
+    pub characters: Vec<Entry>,
     /// A problem with the user's files, shown in the menu.
     pub problem: Option<String>,
 }
@@ -84,6 +92,17 @@ impl App {
         self.relocale.store(true, Ordering::SeqCst);
     }
 
+    pub fn set_character(&self, id: String) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.state.character = id;
+        inner.state.save(&self.data_dir);
+        self.recharacter.store(true, Ordering::SeqCst);
+    }
+
+    fn react(&self, event: &str) {
+        self.reactions.lock().unwrap().push(event.to_owned());
+    }
+
     pub fn save_position(&self, x: i32, y: i32) {
         let mut inner = self.inner.lock().unwrap();
         inner.state.position = Some((x, y));
@@ -91,11 +110,26 @@ impl App {
     }
 }
 
-fn load_files(data_dir: &std::path::Path) -> (Config, Locales, Option<String>) {
+struct Files {
+    config: Config,
+    locales: Locales,
+    characters: Vec<Entry>,
+    problem: Option<String>,
+}
+
+fn load_files(data_dir: &std::path::Path) -> Files {
     let (config, config_problem) = Config::load(data_dir);
     let locales = Locales::load(Some(&data_dir.join("locales")));
-    let problem = config_problem.or_else(|| locales.warnings.first().cloned());
-    (config, locales, problem)
+    let (characters, character_warnings) = character::list(Some(&data_dir.join("characters")));
+    let problem = config_problem
+        .or_else(|| locales.warnings.first().cloned())
+        .or_else(|| character_warnings.first().cloned());
+    Files {
+        config,
+        locales,
+        characters,
+        problem,
+    }
 }
 
 /// Background loop: read new transcript events, pick what to say, hand it to the voice.
@@ -108,11 +142,13 @@ fn brain(app: Arc<App>) {
         if reload || app.relocale.swap(false, Ordering::SeqCst) {
             let mut inner = app.inner.lock().unwrap();
             if reload {
-                let (config, locales, problem) = load_files(&app.data_dir);
+                let files = load_files(&app.data_dir);
                 inner
                     .announcer
-                    .set_progress_interval(config.progress_seconds as f64);
-                (inner.config, inner.locales, inner.problem) = (config, locales, problem);
+                    .set_progress_interval(files.config.progress_seconds as f64);
+                (inner.config, inner.locales, inner.characters, inner.problem) =
+                    (files.config, files.locales, files.characters, files.problem);
+                app.recharacter.store(true, Ordering::SeqCst);
             }
             commentator.set_locale(inner.locale().clone());
             let (voice, language) = inner.voice_settings();
@@ -123,6 +159,7 @@ fn brain(app: Arc<App>) {
         let events = watcher.poll();
         let mut inner = app.inner.lock().unwrap();
         for (category, activity) in events {
+            app.react(commentary::action_key(activity.action));
             commentator.observe(category, &activity);
             inner.announcer.accept(category, activity, now);
         }
@@ -134,6 +171,8 @@ fn brain(app: Arc<App>) {
             inner.active = None;
             if let Some((category, batch)) = inner.announcer.next_report(now) {
                 inner.active = Some(category);
+                // React again as the line starts, so the face matches what is said.
+                app.react(commentary::action_key(batch.latest.action));
                 let line = commentator.describe(category, &batch);
                 // Visible when stderr is redirected, e.g. `agent-snitch 2> gecko.log`.
                 eprintln!("[{}] {line}", category.key());
@@ -145,16 +184,72 @@ fn brain(app: Arc<App>) {
     }
 }
 
+/// `--sheet <character> <out.png> [scale] [expression]`: every expression of a character
+/// in one picture, for checking its art, or just the one named on a transparent
+/// background. The character is a built-in id, a user character id, or a folder.
+fn render_sheet(args: &[String]) -> Result<(), String> {
+    let [id, out, rest @ ..] = args else {
+        return Err(
+            "usage: agent-snitch --sheet <character id or folder> <out.png> [scale] [expression]"
+                .into(),
+        );
+    };
+    let scale: f32 = rest.first().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+    let folder = std::path::Path::new(id);
+    let (entries, warnings) = if folder.join("character.toml").exists() {
+        let parent = folder.parent().unwrap_or(std::path::Path::new("."));
+        let (entries, warnings) = character::list(Some(parent));
+        let name = folder
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let entries = entries.into_iter().filter(|e| e.id == name).collect();
+        (entries, warnings)
+    } else {
+        character::list(Some(&config::data_dir().join("characters")))
+    };
+    let name = folder.file_name().and_then(|n| n.to_str()).unwrap_or(id);
+    let entry = entries
+        .iter()
+        .find(|e| e.id == name)
+        .ok_or_else(|| format!("no character {id}; {warnings:?}"))?;
+    let mut character = character::Character::load(entry, scale)?;
+    let picture = match rest.get(1) {
+        Some(name) if character.spec.expressions.contains_key(name) => {
+            let pose = character.expression_pose(name);
+            let mut canvas = resvg::tiny_skia::Pixmap::new(character.width, character.height)
+                .ok_or("character is too large")?;
+            character.render(&pose, &mut canvas);
+            canvas
+        }
+        Some(name) => return Err(format!("no expression {name}")),
+        None => character.sheet(),
+    };
+    picture.save_png(out).map_err(|e| e.to_string())
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(index) = args.iter().position(|a| a == "--sheet") {
+        if let Err(error) = render_sheet(&args[index + 1..]) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let demo = std::env::args().any(|a| a == "--demo");
     #[cfg(windows)]
     if !demo && !overlay::claim_single_instance() {
         return; // Gecko is already on screen.
     }
     let data_dir = config::data_dir();
-    let (config, locales, problem) = load_files(&data_dir);
+    let Files {
+        config,
+        locales,
+        characters,
+        problem,
+    } = load_files(&data_dir);
     let mut state = State::load(&data_dir);
-    let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(index) = args.iter().position(|a| a == "--lang")
         && let Some(code) = args.get(index + 1)
     {
@@ -172,6 +267,7 @@ fn main() {
         state,
         config,
         locales,
+        characters,
         problem,
     };
     let (voice_config, language) = inner.voice_settings();
@@ -197,6 +293,8 @@ fn main() {
         demo: AtomicBool::new(false),
         reload: AtomicBool::new(false),
         relocale: AtomicBool::new(false),
+        recharacter: AtomicBool::new(false),
+        reactions: Mutex::new(Vec::new()),
     });
     let worker = {
         let app = app.clone();

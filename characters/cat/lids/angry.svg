@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 389 460" width="389" height="460">
+<defs><clipPath id="eye0"><ellipse cx="141" cy="184" rx="28" ry="33"/></clipPath><clipPath id="eye1"><ellipse cx="245" cy="184" rx="28" ry="33"/></clipPath></defs>
+<g clip-path="url(#eye0)"><path d="M107,145 L175,145 L175,184.0 Q141,175.8 107,160.9 Z" fill="#ffefd2"/><path d="M113,160.9 Q141,175.8 169,184.0" fill="none" stroke="#0d2208" stroke-width="6.0" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g clip-path="url(#eye1)"><path d="M211,145 L279,145 L279,160.9 Q245,175.8 211,184.0 Z" fill="#ffefd2"/><path d="M217,184.0 Q245,175.8 273,160.9" fill="none" stroke="#0d2208" stroke-width="6.0" stroke-linecap="round" stroke-linejoin="round"/></g>
+<ellipse cx="141" cy="184" rx="28" ry="33" fill="none" stroke="#0d2208" stroke-width="5.0" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="245" cy="184" rx="28" ry="33" fill="none" stroke="#0d2208" stroke-width="5.0" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

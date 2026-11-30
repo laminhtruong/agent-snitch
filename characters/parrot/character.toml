@@ -1,0 +1,148 @@
+# Parrot (Vẹt), a chatty second character. See src/character.rs for the format.
+# Body: generated with gpt-image-1.5, face left blank. Face parts: hand-written SVG.
+
+name = { en = "Parrot", vi = "Vẹt" }
+height = 150
+
+[pupils]
+center = [195, 160]
+range = [8, 8]
+show_with = ["open", "half", "focus", "angry", "sad"]
+
+[blink]
+frames = ["half", "closed", "half"]
+frame = 0.045
+every = [2.0, 6.0]
+
+[talk]
+mouths = ["small", "open", "wide"]
+
+[expressions.idle]
+eyes = "open"
+mouth = "closed"
+priority = 0
+
+[expressions.talk]
+eyes = "open"
+mouth = "closed"
+priority = 0
+
+[expressions.focus]
+eyes = "focus"
+mouth = "closed"
+hold = 2.0
+priority = 0
+
+[expressions.curious]
+eyes = "open"
+mouth = "cat"
+extras = ["question"]
+motion = "bob"
+hold = 2.0
+priority = 0
+
+[expressions.nervous]
+eyes = "open"
+mouth = "wavy"
+extras = ["sweat"]
+motion = "shake"
+hold = 2.5
+priority = 1
+
+[expressions.happy]
+eyes = "happy"
+mouth = "smile"
+extras = ["note"]
+motion = "bounce"
+hold = 2.0
+priority = 2
+
+[expressions.proud]
+eyes = "star"
+mouth = "smile"
+extras = ["sparkles"]
+motion = "hop"
+hold = 2.6
+priority = 3
+
+[expressions.annoyed]
+eyes = "angry"
+mouth = "grit"
+extras = ["anger"]
+motion = "shake"
+hold = 2.6
+priority = 3
+
+[expressions.shocked]
+eyes = "wide"
+mouth = "o"
+extras = ["exclaim", "sweat"]
+motion = "jolt"
+hold = 2.6
+priority = 4
+blink = false
+
+[expressions.giggle]
+eyes = "happy"
+mouth = "smile"
+extras = ["blush"]
+motion = "wiggle"
+hold = 1.6
+priority = 5
+
+[expressions.dizzy]
+eyes = "dizzy"
+mouth = "wavy"
+extras = ["stars"]
+motion = "dangle"
+hold = 0.5
+priority = 6
+blink = false
+
+[expressions.landed]
+eyes = "dizzy"
+mouth = "wavy"
+extras = ["stars"]
+motion = "bounce"
+hold = 1.3
+priority = 6
+blink = false
+
+[expressions.sad]
+eyes = "sad"
+mouth = "frown"
+hold = 2.5
+priority = 2
+
+[expressions.sleepy]
+eyes = "closed"
+mouth = "small"
+extras = ["zzz"]
+motion = "droop"
+priority = 0
+blink = false
+
+[expressions.startled]
+eyes = "wide"
+mouth = "o"
+motion = "jolt"
+hold = 1.2
+priority = 2
+blink = false
+
+[reactions]
+read = "focus"
+search = "curious"
+edit = "focus"
+shell = "focus"
+web = "curious"
+test = "nervous"
+test_ok = "proud"
+test_error = "shocked"
+error = "annoyed"
+spawn = "happy"
+done = "proud"
+poke = "giggle"
+drag = "dizzy"
+drop = "landed"
+wake = "startled"

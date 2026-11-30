@@ -16,6 +16,11 @@ about it out loud, so you can look away from the terminal.
 - **Small.** One ~23 MB executable. While quiet it unloads its voice and needs about 20 MB of memory.
 - **Localised.** English and Vietnamese built in. Add a language or rewrite every line
   with a TOML file.
+- **Alive.** Gecko blinks, follows your mouse with its eyes, moves its mouth with the
+  voice, and pulls a face at what the agent does: wide-eyed when tests fail, star-eyed
+  when they pass, dizzy when you drag it around.
+- **Bring your own character.** Gecko, Parrot, Cat, Penguin and Capybara are built in; drop in a folder of
+  layered art (SVG or PNG) to add your own.
 - **Bring your own voice.** Any sherpa-onnx TTS model (VITS/Piper, Matcha, Kokoro,
   Kitten, Supertonic), globally or per language.
 
@@ -48,9 +53,9 @@ Supertonic 3 voice (about 139 MiB, checked against SHA-256) into
 
 ## Use
 
-- **Drag** Gecko anywhere; the position is remembered.
-- **Right-click** for the menu: test the voice, switch report types, pick a language,
-  open the settings folder, reload settings, see the voice status, quit.
+- **Drag** Gecko anywhere; the position is remembered. **Click** to poke it.
+- **Right-click** for the menu: test the voice, switch report types, pick a language or
+  a character, open the settings folder, reload settings, see the voice status, quit.
 - `agent-snitch --demo [--lang vi]` says one line and exits, handy for trying a voice.
 - `agent-snitch 2> gecko.log` also writes every spoken line to a log.
 
@@ -94,6 +99,34 @@ tokens = "tokens.txt"
 data_dir = "espeak-ng-data"
 ```
 
+### Characters
+
+A character is a folder of layered art and a `character.toml`. Every part is drawn on
+the same canvas as `body` (same SVG viewBox or PNG size), so parts line up without
+coordinates:
+
+```
+%APPDATA%\AgentSnitch\characters\<id>  character.toml        name, size, expressions, which event shows which expression
+  body.svg | body.png   everything that does not move, face left blank
+  eyes/<state>          open, half, closed, happy, wide, star, dizzy, ...
+  pupils                optional; moved to follow the mouse
+  lids/<state>          optional; drawn over the pupils (half-closed, angry, ...)
+  mouth/<shape>         closed, small, open, wide, o, smile, frown, ...
+  extras/<name>         props such as sweat, zzz, sparkles
+```
+
+Copy [`characters/gecko`](characters/gecko) as a starting point; its `character.toml`
+lists every setting. A folder with the id of a built-in character replaces it. Missing
+mouth or eye shapes fall back to the nearest one, so four or five parts are enough to
+start. To check your art, render every expression into one picture:
+
+```sh
+agent-snitch --sheet path	o\my-character sheet.png 1.5
+```
+
+The built-in bodies were generated with an image model with the face left blank; the
+eyes and mouths are hand-written SVG so they line up exactly and can move.
+
 ## How it works
 
 ```
@@ -110,7 +143,9 @@ data_dir = "espeak-ng-data"
 | [`src/commentary.rs`](src/commentary.rs) | Builds the sentence from locale lines |
 | [`src/locale.rs`](src/locale.rs) | Loads and layers locale files |
 | [`src/voice.rs`](src/voice.rs) | Downloads, loads, unloads and plays the voice |
-| [`src/overlay.rs`](src/overlay.rs) | The on-screen gecko (Win32 layered window) and its menu |
+| [`src/character.rs`](src/character.rs) | Loads characters, rasterises their parts (resvg), draws a pose |
+| [`src/animator.rs`](src/animator.rs) | Blinks, glances, lip-sync, reactions, squash and stretch |
+| [`src/overlay.rs`](src/overlay.rs) | The on-screen character (Win32 layered window, per-monitor DPI) and its menu |
 | [`src/config.rs`](src/config.rs) | `config.toml` and remembered state |
 
 Run the tests with `cargo test`.

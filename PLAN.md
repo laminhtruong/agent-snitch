@@ -23,14 +23,17 @@ Rust rewrite done; the Python prototype was removed (it remains in git history).
 | Commentary | opener + event + quip, never the same line twice in a row; read counts, failure streaks, "finally passed after N failures" |
 | Localisation | `en`, `vi` built in; user files override per key or add languages; follows the Windows locale or the menu choice |
 | Voice | Supertonic 3 (31 languages) auto-downloaded with SHA-256 check; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; unloads after 5 idle minutes |
-| Overlay | Win32 layered window with per-pixel alpha, drag, hop while talking, localised right-click menu, single instance, position remembered |
-| Tests | 21 unit tests (`cargo test`) |
+| Overlay | Win32 layered window with per-pixel alpha, per-monitor DPI (crisp at any scaling), drag, poke, localised right-click menu, single instance, position remembered |
+| Characters | Layered SVG/PNG parts + `character.toml`; Gecko, Parrot, Cat, Penguin and Capybara built in, user folders add or replace; character menu; `--sheet` preview |
+| Animation | Random blinks, eyes follow the mouse then glance around, lip-sync from the voice's loudness envelope, per-event expressions with priority and motion (hop, jolt, shake, wiggle, dangle…), falls asleep when idle; 30 fps while moving, 10 fps while breathing |
+| Tests | 26 unit tests (`cargo test`) |
 
 ### Measurements (24-thread desktop, Windows 11)
 
 | | Value |
 | :--- | :--- |
-| Executable | 22.9 MB, static C runtime, depends only on system DLLs |
+| Executable | 23.5 MB, static C runtime, depends only on system DLLs |
+| Drawing a frame | ~0.6 ms (Gecko at 150% scaling) |
 | Voice load | 0.6 s (reload after unload 0.85 s) |
 | Synthesis | 1.0–2.5 s for 8.5 s of audio |
 | Memory while talking | ~270–330 MB (the ONNX model) |
@@ -46,7 +49,6 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
 | Claude Code's transcript format is internal and may change | Lenient parsing; tests on representative records; optional hooks channel (below) |
 | Unsigned executables trigger SmartScreen | Ship through package managers (no browser download mark); SignPath Foundation offers free signing for open source |
 | Built-in voice lacks Chinese and Thai | Per-language custom models |
-| DPI: the overlay is bitmap-scaled on high-DPI screens (slightly soft) | Per-monitor DPI awareness with a larger sprite |
 
 ## Next
 
@@ -54,7 +56,7 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
    publish binaries; distribute through Scoop/winget and a PyPI wheel via
    `maturin` (`uv tool install agent-snitch`). Pick a license.
 2. **Speech bubble** showing the last line next to Gecko, and a "mute for 30 minutes" item.
-3. **Crisp on high-DPI** screens (per-monitor DPI awareness, 2× sprite).
+3. **Character voices**: let a character suggest a speaker and speed.
 4. **More agents** with JSONL transcripts: Codex CLI (`~/.codex/sessions`), Gemini CLI.
    Introduce a `Source` trait when the second one lands.
 5. **Claude Code hooks** as an optional, documented event channel.

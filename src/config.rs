@@ -3,6 +3,7 @@
 //!   template on first run and never rewritten by the app.
 //! - `state.json`: remembered by the app (position, switches, language from the menu).
 //! - `locales\`: user line files, see `locale.rs`.
+//! - `characters\`: user characters, see `character.rs`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -190,6 +191,8 @@ pub struct State {
     pub enabled: Vec<String>,
     /// A locale code, or "auto" to follow Windows.
     pub language: String,
+    /// Id of the character on screen.
+    pub character: String,
 }
 
 impl Default for State {
@@ -198,6 +201,7 @@ impl Default for State {
             position: None,
             enabled: vec!["progress".into(), "error".into()],
             language: "auto".into(),
+            character: "gecko".into(),
         }
     }
 }

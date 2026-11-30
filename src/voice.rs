@@ -22,7 +22,6 @@ use sherpa_onnx::{
 
 use crate::config::{ModelConfig, VoiceConfig, model_dir};
 
-
 const SUPERTONIC_NAME: &str = "Supertonic 3";
 const SUPERTONIC_URL: &str = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/";
 /// File name, size in bytes, SHA-256. Order matches the sherpa-onnx config fields.
@@ -88,9 +87,19 @@ enum Command {
     Quit,
 }
 
+/// Loudness envelope of the line being played, for lip-sync.
+struct Speech {
+    start: Instant,
+    until: Instant,
+    levels: Vec<f32>,
+}
+
+/// Seconds of audio per loudness value.
+const LEVEL_STEP: f64 = 0.02;
+
 struct Shared {
     status: Mutex<Status>,
-    speaking_until: Mutex<Option<Instant>>,
+    speech: Mutex<Option<Speech>>,
     /// Lines asked for and not yet finished (spoken, cut off, or failed).
     pending: AtomicUsize,
     /// Bumped by `stop`; lines from an older generation are dropped.
@@ -107,7 +116,7 @@ impl Voice {
     pub fn spawn(config: VoiceConfig, language: String) -> Self {
         let shared = Arc::new(Shared {
             status: Mutex::new(Status::Preparing),
-            speaking_until: Mutex::new(None),
+            speech: Mutex::new(None),
             pending: AtomicUsize::new(0),
             generation: AtomicU64::new(0),
         });
@@ -139,12 +148,14 @@ impl Voice {
     /// Cut the current line and drop any that are queued.
     pub fn stop(&self) {
         self.shared.generation.fetch_add(1, Ordering::SeqCst);
-        *self.shared.speaking_until.lock().unwrap() = None;
+        *self.shared.speech.lock().unwrap() = None;
         let _ = self.commands.send(Command::Stop);
     }
 
     pub fn configure(&self, config: VoiceConfig, language: String) {
-        let _ = self.commands.send(Command::Configure(Box::new(config), language));
+        let _ = self
+            .commands
+            .send(Command::Configure(Box::new(config), language));
     }
 
     /// Nothing queued, being synthesised or playing.
@@ -152,12 +163,17 @@ impl Voice {
         self.shared.pending.load(Ordering::SeqCst) == 0
     }
 
-    pub fn is_speaking(&self) -> bool {
-        self.shared
-            .speaking_until
-            .lock()
-            .unwrap()
-            .is_some_and(|until| Instant::now() < until)
+    /// How loud the line being played is right now, 0..1; `None` when not talking.
+    pub fn loudness(&self) -> Option<f32> {
+        let speech = self.shared.speech.lock().unwrap();
+        let speech = speech.as_ref()?;
+        let now = Instant::now();
+        if now >= speech.until {
+            return None;
+        }
+        let index =
+            (now.saturating_duration_since(speech.start).as_secs_f64() / LEVEL_STEP) as usize;
+        Some(speech.levels.get(index).copied().unwrap_or(0.0))
     }
 
     pub fn status(&self) -> Status {
@@ -243,7 +259,8 @@ impl Worker {
                 self.finish_one();
             }
             if self.playing.is_none()
-                && last_used.elapsed() > Duration::from_secs(self.config.unload_after_seconds.max(10))
+                && last_used.elapsed()
+                    > Duration::from_secs(self.config.unload_after_seconds.max(10))
                 && let Some(engine) = self.engine.take()
             {
                 self.set_status(Status::Sleeping(engine.name));
@@ -311,14 +328,20 @@ impl Worker {
             }
         };
         sink.log_on_drop(false);
+        let levels = loudness_envelope(&samples, rate as f64);
         let player = rodio::Player::connect_new(sink.mixer());
         player.append(rodio::buffer::SamplesBuffer::new(
             NonZero::new(1).unwrap(),
             NonZero::new(rate as u32).unwrap(),
             samples,
         ));
-        let until = Instant::now() + Duration::from_secs_f64(seconds + 0.15);
-        *self.shared.speaking_until.lock().unwrap() = Some(until);
+        let start = Instant::now();
+        let until = start + Duration::from_secs_f64(seconds + 0.15);
+        *self.shared.speech.lock().unwrap() = Some(Speech {
+            start,
+            until,
+            levels,
+        });
         self.playing = Some(Playing {
             _sink: sink,
             _player: player,
@@ -332,6 +355,23 @@ impl Worker {
         self.set_status(Status::Ready(name));
         true
     }
+}
+
+/// Loudness per `LEVEL_STEP` of audio, 0..1, scaled so the loud parts of this line reach 1.
+fn loudness_envelope(samples: &[f32], rate: f64) -> Vec<f32> {
+    let window = ((rate * LEVEL_STEP) as usize).max(1);
+    let rms: Vec<f32> = samples
+        .chunks(window)
+        .map(|chunk| (chunk.iter().map(|s| s * s).sum::<f32>() / chunk.len() as f32).sqrt())
+        .collect();
+    let mut sorted = rms.clone();
+    sorted.sort_by(f32::total_cmp);
+    let loud = sorted
+        .get(sorted.len() * 9 / 10)
+        .copied()
+        .unwrap_or(0.0)
+        .max(1e-4);
+    rms.iter().map(|r| (r / loud).min(1.0)).collect()
 }
 
 fn build_engine(

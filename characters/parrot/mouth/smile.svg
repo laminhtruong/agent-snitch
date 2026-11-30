@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 389 456" width="389" height="456">
+<g transform="translate(195,204) scale(1.5) translate(-195,-204)"><path d="M175,214 Q195,220 215,214 L210,228 Q195,240 180,228 Z" fill="#6e1f2b" stroke="#0d2208" stroke-width="4.5" stroke-linejoin="round"/>
+<ellipse cx="195" cy="226" rx="10" ry="5.0" fill="#ff7d8e"/>
+<path d="M179,224 Q195,228 211,224 Q207,240 195,242 Q183,240 179,224 Z" fill="#f08a1c" stroke="#0d2208" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M171,212 C169,190 221,190 219,212 C217,224 203,228 197,238 C191,228 173,224 171,212 Z" fill="#ffb534" stroke="#0d2208" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M183,202 Q191,197 201,199" fill="none" stroke="#ffe2a6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="186" cy="208" r="2.4" fill="#0d2208"/><circle cx="204" cy="208" r="2.4" fill="#0d2208"/>
+<path d="M161,216 Q167,224 175,222" fill="none" stroke="#0d2208" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M229,216 Q223,224 215,222" fill="none" stroke="#0d2208" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
