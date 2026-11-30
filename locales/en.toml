@@ -4,27 +4,31 @@
 # keys it wants to translate. To customise, put a file with the same name in
 # %APPDATA%\AgentSnitch\locales\ containing just the keys you want to change.
 #
-# Placeholders: {who} agent name, {file} file phrase, {n} a number,
+# Placeholders: {me} the chosen character's name (works in any line or label),
+# {who} agent name, {file} file phrase, {n} a number,
 # {where} ui.place with the project name when several sessions are open, else nothing.
 # Write it the way people talk; symbols trip up the voice.
+# Any character can say any line, so leave out tails, wings, fur and the like.
 
 [meta]
 name = "English"
 # Language code passed to the Supertonic voice.
 voice_lang = "en"
+# Speed factor for the built-in Supertonic voice in this language.
+voice_speed = 1.0
 # "digits" keeps numbers as digits; "vi" spells them out in Vietnamese.
 numbers = "digits"
 # How to read the dot in a file name: auth.ts → "auth dot ts".
 dot = "dot"
 
 [ui]
-mascot = "Gecko"
+mascot = "{me}"
 agent = "Claude"
 subagent = "Claude's sidekick"
 file = "{name}"
 unknown_file = "a file"
 place = " in {name}"
-preview = "Test Gecko's voice"
+preview = "Test the voice"
 attention = "Needs you or stuck"
 progress = "Progress"
 error = "Errors"
@@ -36,6 +40,26 @@ auto_language = "Follow Windows"
 open_config = "Open settings folder"
 reload = "Reload settings and lines"
 quit = "Quit"
+settings = "Settings…"
+settings_title = "Agent Snitch settings"
+general = "General"
+speak_about = "Speak about"
+voice = "Voice"
+voice_model = "Model"
+voice_default = "As in config.toml"
+voice_builtin = "Supertonic 3 (built-in, real words)"
+voice_babble = "Babble (no download, gibberish)"
+add_model = "Add model…"
+remove_model = "Remove"
+pick_model = "Pick the .onnx file of a sherpa-onnx voice model"
+add_model_failed = "Couldn't add this model"
+speaker = "Speaker"
+speed = "Speed"
+pitch = "Pitch"
+reset_voice = "Reset voice"
+close = "Close"
+reset_all = "Reset all settings"
+reset_all_confirm = "Put every setting back to default? Your config.toml is kept as config.toml.bak; added models and the character's place stay."
 status_preparing = "Getting the voice ready…"
 status_downloading = "Downloading the voice (first run)… {n}%"
 status_loading = "Starting the voice…"
@@ -56,8 +80,8 @@ openers = [
     "Hey hey, boss!",
 ]
 demo = [
-    "Ta da! Gecko is on the air. Whatever Claude does, I'll tell you all about it.",
-    "Gecko reporting for duty! If Claude touches a file, I'll know.",
+    "Ta da! {me} is on the air. Whatever Claude does, I'll tell you all about it.",
+    "{me} reporting for duty! If Claude touches a file, I'll know.",
     "Testing, testing. You keep working, boss, I'll keep an eye on Claude.",
 ]
 
@@ -130,7 +154,7 @@ lines = [
     "The tests just passed",
 ]
 quips = [
-    "Let me relax my tail!",
+    "I can finally relax!",
     "Phew, I can breathe again.",
     "A small round of applause, please!",
 ]
@@ -187,7 +211,7 @@ lines = [
     "{who} just handed in its work",
 ]
 quips = [
-    "Gecko is taking a breather!",
+    "{me} is taking a breather!",
     "Mic down for this round.",
     "Your move, boss.",
 ]

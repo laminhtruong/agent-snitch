@@ -1,4 +1,4 @@
-//! Embeds the Gecko icon (assets/mascot.png) into the executable, and every file under
+//! Embeds the Gecko icon (assets/mascot.png) and a manifest into the executable, and every file under
 //! `characters/` as the built-in characters.
 
 use std::path::{Path, PathBuf};
@@ -30,6 +30,18 @@ fn main() {
     resource.set_icon(path.to_str().unwrap());
     resource.set("FileDescription", "Agent Snitch");
     resource.set("ProductName", "Agent Snitch");
+    // Common Controls 6: today's look for the settings window's buttons and sliders.
+    resource.set_manifest(
+        r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls"
+        version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df"
+        language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>"#,
+    );
     resource.compile().expect("could not embed the icon");
 }
 

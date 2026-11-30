@@ -1,6 +1,6 @@
 //! The on-screen character: a borderless, always-on-top layered window with per-pixel
 //! alpha. Transparent pixels let clicks through; drag it anywhere, click to poke it,
-//! right-click for the menu.
+//! right-click for a short menu, double-click for the settings window.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -31,7 +31,6 @@ use crate::App;
 use crate::animator::{Animator, Inputs};
 use crate::character::{Character, Entry, Pose};
 use crate::locale::Ui;
-use crate::transcript::Category;
 use crate::voice::Status;
 
 const TIMER: usize = 1;
@@ -40,14 +39,9 @@ const FAST: u32 = 33;
 const SLOW: u32 = 100;
 
 const ID_PREVIEW: usize = 1;
-const ID_OPEN_CONFIG: usize = 2;
-const ID_RELOAD: usize = 3;
+const ID_SETTINGS: usize = 2;
 const ID_STATUS: usize = 4;
 const ID_QUIT: usize = 5;
-const ID_CATEGORY: usize = 10;
-const ID_LANGUAGE_AUTO: usize = 100;
-const ID_LANGUAGE: usize = 101;
-const ID_CHARACTER: usize = 300;
 
 static APP: OnceLock<Arc<App>> = OnceLock::new();
 
@@ -151,7 +145,6 @@ impl Drop for Surface {
 
 /// Everything the window draws with.
 struct Stage {
-    id: String,
     character: Character,
     canvas: Pixmap,
     surface: Surface,
@@ -166,10 +159,9 @@ struct Stage {
 }
 
 impl Stage {
-    fn new(id: String, character: Character, dpi: u32) -> Self {
+    fn new(character: Character, dpi: u32) -> Self {
         let (width, height) = (character.width, character.height);
         Self {
-            id,
             canvas: Pixmap::new(width, height).unwrap(),
             surface: Surface::new(width as i32, height as i32),
             character,
@@ -190,16 +182,7 @@ impl Stage {
 
 /// The chosen character, falling back to Gecko (and then any).
 fn chosen_entry(app: &App) -> Entry {
-    let inner = app.inner.lock().unwrap();
-    let wanted = &inner.state.character;
-    inner
-        .characters
-        .iter()
-        .find(|e| e.id == *wanted)
-        .or_else(|| inner.characters.iter().find(|e| e.id == "gecko"))
-        .or_else(|| inner.characters.first())
-        .cloned()
-        .expect("built-in characters are always present")
+    app.inner.lock().unwrap().character().clone()
 }
 
 /// Rasterise the chosen character for `dpi`. A broken user character must not take the
@@ -208,7 +191,7 @@ fn load_stage(app: &App, dpi: u32) -> Stage {
     let entry = chosen_entry(app);
     let scale = dpi as f32 / 96.0;
     match Character::load(&entry, scale) {
-        Ok(character) => Stage::new(entry.id, character, dpi),
+        Ok(character) => Stage::new(character, dpi),
         Err(error) => {
             app.inner.lock().unwrap().problem = Some(format!("{}: {error}", entry.id));
             let (entries, _) = crate::character::list(None);
@@ -217,7 +200,7 @@ fn load_stage(app: &App, dpi: u32) -> Stage {
                 .find(|e| e.id == "gecko")
                 .expect("built-in gecko");
             let character = Character::load(&gecko, scale).expect("built-in gecko loads");
-            Stage::new(gecko.id, character, dpi)
+            Stage::new(character, dpi)
         }
     }
 }
@@ -292,6 +275,7 @@ pub fn run(app: Arc<App>) {
         let window_class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(window_proc),
+            style: CS_DBLCLKS,
             hInstance: instance,
             hCursor: LoadCursorW(null_mut(), IDC_HAND),
             lpszClassName: class.as_ptr(),
@@ -330,6 +314,9 @@ pub fn run(app: Arc<App>) {
 
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+            if crate::settings::handles(&message) {
+                continue; // Tab, Esc and the like in the settings window.
+            }
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -433,6 +420,10 @@ unsafe extern "system" fn window_proc(
             });
             0
         }
+        WM_LBUTTONDBLCLK => {
+            crate::settings::open(app);
+            0
+        }
         WM_RBUTTONUP => {
             show_menu(app, window);
             0
@@ -445,7 +436,7 @@ unsafe extern "system" fn window_proc(
     }
 }
 
-fn status_text(ui: &Ui, status: &Status) -> String {
+pub fn status_text(ui: &Ui, status: &Status) -> String {
     match status {
         Status::Preparing => ui.status_preparing.clone(),
         Status::Downloading(percent) => ui.status_downloading.replace("{n}", &percent.to_string()),
@@ -459,106 +450,25 @@ fn status_text(ui: &Ui, status: &Status) -> String {
 
 fn show_menu(app: &Arc<App>, window: HWND) {
     let status = app.voice.status();
-    let current = with_stage(|stage| stage.id.clone()).unwrap_or_default();
-    let (ui, enabled, language, languages, problem, characters) = {
+    let (ui, problem) = {
         let inner = app.inner.lock().unwrap();
-        let code = inner.locale().code.clone();
-        let characters: Vec<(String, String)> = inner
-            .characters
-            .iter()
-            .map(|c| (c.id.clone(), c.spec.display_name(&code).to_owned()))
-            .collect();
-        let languages: Vec<(String, String)> = inner
-            .locales
-            .list
-            .iter()
-            .map(|l| (l.code.clone(), l.meta.name.clone()))
-            .collect();
-        let enabled: Vec<bool> = Category::ALL
-            .iter()
-            .map(|c| inner.announcer.enabled.contains(c))
-            .collect();
-        (
-            inner.locale().ui.clone(),
-            enabled,
-            inner.state.language.clone(),
-            languages,
-            inner.problem.clone(),
-            characters,
-        )
-    };
-    let label = |category: Category| match category {
-        Category::Attention => &ui.attention,
-        Category::Progress => &ui.progress,
-        Category::Error => &ui.error,
-        Category::Detail => &ui.detail,
-        Category::Done => &ui.done,
+        (inner.locale().ui.clone(), inner.problem.clone())
     };
 
     let chosen = unsafe {
         let menu = CreatePopupMenu();
-        let add = |menu: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
+        let add = |flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
             AppendMenuW(menu, flags, id, wide(text).as_ptr());
         };
-        let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
-        add(menu, MF_STRING, ID_PREVIEW, &ui.preview);
+        add(MF_STRING, ID_PREVIEW, &ui.preview);
+        add(MF_STRING, ID_SETTINGS, &ui.settings);
+        SetMenuDefaultItem(menu, ID_SETTINGS as u32, 0);
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        for (index, category) in Category::ALL.into_iter().enumerate() {
-            add(
-                menu,
-                MF_STRING | check(enabled[index]),
-                ID_CATEGORY + index,
-                label(category),
-            );
-        }
-        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-
-        let languages_menu = CreatePopupMenu();
-        add(
-            languages_menu,
-            MF_STRING | check(language == "auto"),
-            ID_LANGUAGE_AUTO,
-            &ui.auto_language,
-        );
-        AppendMenuW(languages_menu, MF_SEPARATOR, 0, null());
-        for (index, (code, name)) in languages.iter().enumerate() {
-            add(
-                languages_menu,
-                MF_STRING | check(language == *code),
-                ID_LANGUAGE + index,
-                name,
-            );
-        }
-        add(menu, MF_POPUP, languages_menu as usize, &ui.language);
-
-        let characters_menu = CreatePopupMenu();
-        for (index, (id, name)) in characters.iter().enumerate() {
-            add(
-                characters_menu,
-                MF_STRING | check(current == *id),
-                ID_CHARACTER + index,
-                name,
-            );
-        }
-        add(menu, MF_POPUP, characters_menu as usize, &ui.character);
-        add(menu, MF_STRING, ID_OPEN_CONFIG, &ui.open_config);
-        add(menu, MF_STRING, ID_RELOAD, &ui.reload);
-        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        add(
-            menu,
-            MF_STRING | MF_GRAYED,
-            ID_STATUS,
-            &status_text(&ui, &status),
-        );
+        add(MF_STRING | MF_GRAYED, ID_STATUS, &status_text(&ui, &status));
         if let Some(problem) = &problem {
-            add(
-                menu,
-                MF_STRING | MF_GRAYED,
-                ID_STATUS,
-                &format!("⚠ {problem}"),
-            );
+            add(MF_STRING | MF_GRAYED, ID_STATUS, &format!("⚠ {problem}"));
         }
-        add(menu, MF_STRING, ID_QUIT, &ui.quit);
+        add(MF_STRING, ID_QUIT, &ui.quit);
 
         let mut cursor = POINT { x: 0, y: 0 };
         GetCursorPos(&mut cursor);
@@ -573,32 +483,17 @@ fn show_menu(app: &Arc<App>, window: HWND) {
             null(),
         ) as usize;
         PostMessageW(window, WM_NULL, 0, 0);
-        DestroyMenu(menu); // also destroys the submenus
+        DestroyMenu(menu);
         chosen
     };
 
     match chosen {
         ID_PREVIEW => app.demo.store(true, Ordering::SeqCst),
-        ID_OPEN_CONFIG => {
-            let _ = std::fs::create_dir_all(app.data_dir.join("locales"));
-            let _ = std::process::Command::new("explorer")
-                .arg(&app.data_dir)
-                .spawn();
-        }
-        ID_RELOAD => app.reload.store(true, Ordering::SeqCst),
+        ID_SETTINGS => crate::settings::open(app),
         ID_QUIT => unsafe {
+            crate::settings::close();
             DestroyWindow(window);
         },
-        ID_LANGUAGE_AUTO => app.set_language("auto".into()),
-        id if (ID_CATEGORY..ID_CATEGORY + Category::ALL.len()).contains(&id) => {
-            app.toggle(Category::ALL[id - ID_CATEGORY]);
-        }
-        id if id >= ID_CHARACTER && id - ID_CHARACTER < characters.len() => {
-            app.set_character(characters[id - ID_CHARACTER].0.clone());
-        }
-        id if id >= ID_LANGUAGE && id - ID_LANGUAGE < languages.len() => {
-            app.set_language(languages[id - ID_LANGUAGE].0.clone());
-        }
         _ => {}
     }
 }

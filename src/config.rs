@@ -1,7 +1,8 @@
 //! Settings live in `%APPDATA%\AgentSnitch\`:
 //! - `config.toml`: written by the user (voice model, pacing). Created from a commented
 //!   template on first run and never rewritten by the app.
-//! - `state.json`: remembered by the app (position, switches, language from the menu).
+//! - `state.json`: remembered by the app (position, switches, language, and the voice
+//!   chosen in the settings window, which overrides `config.toml`'s).
 //! - `locales\`: user line files, see `locale.rs`.
 //! - `characters\`: user characters, see `character.rs`.
 
@@ -131,7 +132,8 @@ pub struct VoiceConfig {
     pub threads: i32,
     /// Unload the model after this many quiet seconds to give memory back.
     pub unload_after_seconds: u64,
-    /// A sherpa-onnx model of your own; when absent, Supertonic 3 is downloaded and used.
+    /// A sherpa-onnx model of your own; when absent, the built-in voice is downloaded and
+    /// used: Piper vais1000 for Vietnamese, Supertonic 3 for everything else.
     pub model: Option<ModelConfig>,
 }
 
@@ -139,8 +141,8 @@ impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
             speaker: 1,
-            speed: 1.08,
-            pitch: 1.3,
+            speed: 1.25,
+            pitch: 1.0,
             steps: 6,
             threads: 2,
             unload_after_seconds: 300,
@@ -151,7 +153,7 @@ impl Default for VoiceConfig {
 
 /// Paths of a sherpa-onnx text-to-speech model. Which fields matter depends on `kind`;
 /// relative paths are resolved against `folder`.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelConfig {
     /// `supertonic`, `vits` (includes Piper), `matcha`, `kokoro`, `kitten`, or `babble`
@@ -183,6 +185,16 @@ impl ModelConfig {
 }
 
 impl Config {
+    /// Start `config.toml` over from the template, keeping the old one as `config.toml.bak`.
+    pub fn reset(dir: &Path) {
+        let path = dir.join("config.toml");
+        let _ = std::fs::create_dir_all(dir);
+        if path.exists() {
+            let _ = std::fs::rename(&path, dir.join("config.toml.bak"));
+        }
+        let _ = std::fs::write(&path, TEMPLATE);
+    }
+
     /// Load `config.toml`, creating it from the template the first time.
     /// A broken file falls back to defaults and returns the error for the menu.
     pub fn load(dir: &Path) -> (Self, Option<String>) {
@@ -208,7 +220,76 @@ impl Config {
     }
 }
 
-const TEMPLATE: &str = r#"# Agent Snitch settings. Edit, then pick "Reload settings and lines" in Gecko's menu.
+/// Work out a sherpa-onnx voice from one of its `.onnx` files and the files beside it,
+/// laid out as the downloads on the sherpa-onnx model page are. Returns a name for it
+/// (the folder's) and its settings.
+pub fn detect_model(file: &Path) -> Result<(String, ModelConfig), String> {
+    let folder = file.parent().ok_or("the file has no folder")?.to_path_buf();
+    let file_name = file
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("unreadable file name")?
+        .to_owned();
+    let name = folder
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&file_name)
+        .to_owned();
+    let has = |n: &str| folder.join(n).exists();
+    let optional = |n: &str| has(n).then(|| n.to_owned());
+    let hint = format!("{name} {file_name}").to_lowercase();
+    let mut model = ModelConfig {
+        folder: Some(folder.clone()),
+        ..Default::default()
+    };
+    if has("tts.json") && has("unicode_indexer.bin") {
+        model.kind = "supertonic".into();
+        return Ok((name, model));
+    }
+    if !has("tokens.txt") {
+        return Err(format!("tokens.txt is missing beside {file_name}"));
+    }
+    model.tokens = Some("tokens.txt".into());
+    model.data_dir = optional("espeak-ng-data");
+    model.lexicon = optional("lexicon.txt");
+    model.dict_dir = optional("dict");
+    if hint.contains("matcha") {
+        let vocoder = std::fs::read_dir(&folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .find(|n| {
+                let lower = n.to_lowercase();
+                *n != file_name
+                    && lower.ends_with(".onnx")
+                    && ["vocos", "hifigan", "vocoder"]
+                        .iter()
+                        .any(|v| lower.contains(v))
+            })
+            .ok_or("Matcha needs its vocoder (vocos-*.onnx) in the same folder")?;
+        model.kind = "matcha".into();
+        model.acoustic_model = Some(file_name);
+        model.vocoder = Some(vocoder);
+    } else if has("voices.bin") {
+        model.kind = if hint.contains("kitten") {
+            "kitten"
+        } else {
+            "kokoro"
+        }
+        .into();
+        model.model = Some(file_name);
+        model.voices = Some("voices.bin".into());
+    } else {
+        model.kind = "vits".into();
+        model.model = Some(file_name);
+    }
+    Ok((name, model))
+}
+
+const TEMPLATE: &str = r#"# Agent Snitch settings. Edit, then press "Reload settings and lines" in Gecko's
+# settings window. The model, speaker, speed and pitch picked in that window win over
+# [voice] below until you press "Reset voice" there.
 
 # Minimum seconds between two progress reports.
 progress_seconds = 60
@@ -225,11 +306,12 @@ quiet_seconds = 180          # working, but nothing new for this long
 
 [voice]
 # The built-in voice is Supertonic 3, downloaded once (about 139 MiB) and run offline.
-# It speaks 31 languages, including English, Vietnamese, Japanese, Korean, French,
-# German and Spanish, but not Chinese or Thai.
+# It speaks 31 languages, including English, Japanese, Korean, French, German and
+# Spanish, but not Chinese or Thai. Vietnamese gets a Piper voice trained on Vietnamese
+# only (about 60 MiB), which sounds far more natural.
 speaker = 1      # Supertonic has 10 speakers: 0 to 9
-speed = 1.08
-pitch = 1.3      # 1.0 is a normal voice; higher sounds like a little cartoon gecko
+speed = 1.25
+pitch = 1.0      # 1.0 is the model's own voice; higher sounds like a little cartoon gecko
 steps = 6        # Supertonic quality steps; more is smoother but slower
 threads = 2
 unload_after_seconds = 300   # free ~250 MB of memory after 5 quiet minutes
@@ -275,21 +357,81 @@ pub struct State {
     pub character: String,
     /// Report kinds the user has seen in the menu; newer kinds start out on.
     pub known: Vec<String>,
+    /// Voice changes made in the settings window, on top of `config.toml`.
+    pub voice: VoiceChoice,
+    /// Models added from the settings window.
+    pub models: Vec<SavedModel>,
+}
+
+/// Built-in voices the settings window can pick, besides the user's own models.
+pub const SUPERTONIC: &str = "@supertonic";
+pub const BABBLE: &str = "@babble";
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceChoice {
+    /// Empty: as `config.toml` says. Otherwise `SUPERTONIC`, `BABBLE`, or a saved model's name.
+    pub model: String,
+    pub speaker: Option<i32>,
+    pub speed: Option<f32>,
+    pub pitch: Option<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedModel {
+    pub name: String,
+    pub model: ModelConfig,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
             position: None,
-            enabled: vec!["attention".into(), "progress".into(), "error".into()],
+            enabled: vec![
+                "attention".into(),
+                "progress".into(),
+                "error".into(),
+                "done".into(),
+            ],
             language: "auto".into(),
             character: "gecko".into(),
             known: Vec::new(),
+            voice: VoiceChoice::default(),
+            models: Vec::new(),
         }
     }
 }
 
 impl State {
+    /// `config.toml`'s voice with the settings window's choices on top.
+    pub fn apply_voice(&self, mut voice: VoiceConfig) -> VoiceConfig {
+        let choice = &self.voice;
+        match choice.model.as_str() {
+            "" => {}
+            SUPERTONIC => {
+                voice.model = Some(ModelConfig {
+                    kind: "supertonic".into(),
+                    ..Default::default()
+                })
+            }
+            BABBLE => {
+                voice.model = Some(ModelConfig {
+                    kind: "babble".into(),
+                    ..Default::default()
+                })
+            }
+            name => {
+                if let Some(saved) = self.models.iter().find(|m| m.name == name) {
+                    voice.model = Some(saved.model.clone());
+                }
+            }
+        }
+        voice.speaker = choice.speaker.unwrap_or(voice.speaker);
+        voice.speed = choice.speed.unwrap_or(voice.speed);
+        voice.pitch = choice.pitch.unwrap_or(voice.pitch);
+        voice
+    }
+
     pub fn load(dir: &Path) -> Self {
         std::fs::read(dir.join("state.json"))
             .ok()
@@ -337,6 +479,89 @@ mod tests {
         assert_eq!(model.path(&model.model).unwrap(), r"D:\tts\zh\model.onnx");
         assert_eq!(model.path(&model.tokens).unwrap(), r"E:\other\tokens.txt");
         assert_eq!(model.path(&model.lexicon), None);
+    }
+
+    #[test]
+    fn settings_window_choices_override_config() {
+        let mut state = State::default();
+        assert_eq!(
+            state.apply_voice(VoiceConfig::default()),
+            VoiceConfig::default()
+        );
+        state.voice = VoiceChoice {
+            model: BABBLE.into(),
+            pitch: Some(1.6),
+            ..Default::default()
+        };
+        let voice = state.apply_voice(VoiceConfig::default());
+        assert_eq!(voice.model.unwrap().kind, "babble");
+        assert_eq!(
+            (voice.pitch, voice.speed),
+            (1.6, VoiceConfig::default().speed)
+        );
+        // A removed model falls back to config.toml's.
+        state.voice.model = "gone".into();
+        assert!(state.apply_voice(VoiceConfig::default()).model.is_none());
+    }
+
+    #[test]
+    fn models_are_recognised_from_their_files() {
+        let root = std::env::temp_dir().join(format!("agent-snitch-models-{}", std::process::id()));
+        let make = |folder: &str, files: &[&str]| {
+            let dir = root.join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            for file in files {
+                if let Some(sub) = file.strip_suffix('/') {
+                    std::fs::create_dir_all(dir.join(sub)).unwrap();
+                } else {
+                    std::fs::write(dir.join(file), "").unwrap();
+                }
+            }
+            dir
+        };
+        let detect = |dir: &Path, file: &str| detect_model(&dir.join(file));
+
+        let piper = make(
+            "vits-piper-en_US-amy-low",
+            &["en_US-amy-low.onnx", "tokens.txt", "espeak-ng-data/"],
+        );
+        let (name, model) = detect(&piper, "en_US-amy-low.onnx").unwrap();
+        assert_eq!(
+            (name.as_str(), model.kind.as_str()),
+            ("vits-piper-en_US-amy-low", "vits")
+        );
+        assert_eq!(model.data_dir.as_deref(), Some("espeak-ng-data"));
+        assert_eq!(model.lexicon, None);
+
+        let kokoro = make(
+            "kokoro-en-v0_19",
+            &["model.onnx", "tokens.txt", "voices.bin"],
+        );
+        assert_eq!(detect(&kokoro, "model.onnx").unwrap().1.kind, "kokoro");
+        let kitten = make(
+            "kitten-nano-en-v0_1-fp16",
+            &["model.fp16.onnx", "tokens.txt", "voices.bin"],
+        );
+        assert_eq!(detect(&kitten, "model.fp16.onnx").unwrap().1.kind, "kitten");
+
+        let matcha = make(
+            "matcha-icefall-en_US-ljspeech",
+            &["model-steps-3.onnx", "tokens.txt", "vocos-22khz-univ.onnx"],
+        );
+        let model = detect(&matcha, "model-steps-3.onnx").unwrap().1;
+        assert_eq!(model.vocoder.as_deref(), Some("vocos-22khz-univ.onnx"));
+        let lonely = make("matcha-alone", &["model.onnx", "tokens.txt"]);
+        assert!(detect(&lonely, "model.onnx").is_err());
+
+        let supertonic = make(
+            "supertonic",
+            &["text_encoder.int8.onnx", "tts.json", "unicode_indexer.bin"],
+        );
+        let model = detect(&supertonic, "text_encoder.int8.onnx").unwrap().1;
+        assert_eq!(model.kind, "supertonic");
+        let bare = make("bare", &["model.onnx"]);
+        assert!(detect(&bare, "model.onnx").is_err());
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

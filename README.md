@@ -43,7 +43,7 @@ extra accounts in `~/.claude-<name>`) on **Windows 10/11**.
 | Progress | on | At most one update a minute: reads, searches, edits, commands, test runs, web lookups, subagents |
 | Errors | on | Failed tool calls and failing tests, with streaks ("failed 3 times in a row") |
 | Every action | off | Each action as it happens |
-| Turn finished | off | Claude finished answering |
+| Turn finished | on | Claude finished answering |
 
 Reports are batched, stale news is dropped, and the same action is never told twice.
 When several sessions are open, Gecko says which project it is talking about. The
@@ -60,21 +60,28 @@ target/release/agent-snitch.exe
 ```
 
 The first build downloads the sherpa-onnx native libraries. The first run downloads the
-Supertonic 3 voice (about 139 MiB, checked against SHA-256) into
-`%LOCALAPPDATA%\AgentSnitch`; after that everything works offline.
+Supertonic 3 voice (about 139 MiB), or for Vietnamese the Piper vais1000 voice (about
+60 MiB), checked against SHA-256, into `%LOCALAPPDATA%\AgentSnitch`; after that
+everything works offline.
 
 ## Use
 
 - **Drag** Gecko anywhere; the position is remembered. **Click** to poke it.
-- **Right-click** for the menu: test the voice, switch report types, pick a language or
-  a character, open the settings folder, reload settings, see the voice status, quit.
+- **Right-click** for a short menu: test the voice, *Settings…*, the voice status, quit.
+- **Double-click** (or *Settings…*) opens the settings window: language, character, which
+  reports to speak, and the voice: model, speaker, speed and pitch, applied as you change
+  them. *Add model…* takes the `.onnx` file of a sherpa-onnx voice and works out the rest
+  from the files beside it.
 - `agent-snitch --demo [--lang vi]` says one line and exits, handy for trying a voice.
 - `agent-snitch 2> gecko.log` also writes every spoken line to a log.
 
 ## Customise
 
-Everything lives in `%APPDATA%\AgentSnitch` (menu → *Open settings folder*). After editing,
-pick *Reload settings and lines*.
+Everything lives in `%APPDATA%\AgentSnitch` (settings window → *Open settings folder*).
+After editing, press *Reload settings and lines*. What you pick in the settings window is
+kept in `state.json` and wins over `config.toml`'s voice until you press *Reset voice*.
+*Reset all settings* starts everything over (the old `config.toml` is kept as
+`config.toml.bak`).
 
 ### Lines and languages
 
@@ -96,10 +103,15 @@ A new language works the same way: `ja.toml` with a `[meta]` table (`name`,
 ### Voice
 
 `config.toml` is created on first run with every option explained. The built-in voice,
-Supertonic 3, speaks 31 languages, including English, Vietnamese, Japanese, Korean,
-French, German and Spanish, but not Chinese or Thai. For those, or simply a voice you
-like better, point Gecko at a
-[sherpa-onnx model](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html):
+Supertonic 3, speaks 31 languages, including English, Japanese, Korean, French, German
+and Spanish, but not Chinese or Thai. Vietnamese gets its own built-in voice, Piper
+vais1000, trained on Vietnamese only; Agent Snitch turns the text into the phonemes it
+expects (sherpa-onnx 2 no longer ships espeak-ng), so Vietnamese Piper voices you add
+work too, while Piper voices in other languages need a `lexicon`. For those, or simply a voice you
+like better, download a
+[sherpa-onnx model](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html),
+unpack it and pick its `.onnx` file with *Add model…* in the settings window, or describe
+it in `config.toml` (also the way to give one language its own voice):
 
 ```toml
 # Use a Piper voice for Chinese only
@@ -111,11 +123,13 @@ tokens = "tokens.txt"
 data_dir = "espeak-ng-data"
 ```
 
-Gecko's voice is pitched up to sound small and cartoonish while keeping its pace;
-`pitch = 1.0` gives the model's own voice, `1.5` a chipmunk:
+Gecko can pitch its voice up to sound small and cartoonish while keeping its pace;
+`pitch = 1.0` (the default) gives the model's own voice, `1.3` a little gecko, `1.5` a
+chipmunk:
 
 ```toml
 [voice]
+speed = 1.25
 pitch = 1.3
 speaker = 1   # Supertonic has 10 speakers, 0 to 9
 ```
@@ -180,6 +194,7 @@ eyes and mouths are hand-written SVG so they line up exactly and can move.
 | [`src/character.rs`](src/character.rs) | Loads characters, rasterises their parts (resvg), draws a pose |
 | [`src/animator.rs`](src/animator.rs) | Blinks, glances, lip-sync, reactions, squash and stretch |
 | [`src/overlay.rs`](src/overlay.rs) | The on-screen character (Win32 layered window, per-monitor DPI) and its menu |
+| [`src/settings.rs`](src/settings.rs) | The settings window (Win32 controls) |
 | [`src/config.rs`](src/config.rs) | `config.toml` and remembered state |
 
 Run the tests with `cargo test`.
@@ -201,6 +216,9 @@ languages and characters are especially welcome and need no Rust.
 
 ## License
 
-[MIT](LICENSE). The built-in Supertonic 3 voice is downloaded at run time and comes with
-its own license; check it before redistributing the model files. Agent Snitch is not
+[MIT](LICENSE). The built-in voices are downloaded at run time and come with their own
+licenses; check them before redistributing the model files. The Vietnamese voice is
+trained on the [VAIS-1000](https://ieee-dataport.org/documents/vais-1000-vietnamese-speech-synthesis-corpus)
+corpus (CC BY 4.0). The Vietnamese phoneme tables in `src/vietnamese/tables.rs` were
+derived from espeak-ng's output. Agent Snitch is not
 affiliated with Anthropic.

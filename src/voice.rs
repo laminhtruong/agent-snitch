@@ -1,8 +1,9 @@
 //! Gecko's voice: offline text-to-speech on a thread of its own.
 //!
-//! The model is loaded when the app starts (downloading the built-in Supertonic 3 voice
-//! on first run), unloaded after a few quiet minutes to give memory back, and loaded
-//! again in under a second when there is something to say.
+//! The model is loaded when the app starts (downloading the built-in voice on first run:
+//! Supertonic 3, or for Vietnamese a Piper voice trained on Vietnamese only), unloaded
+//! after a few quiet minutes to give memory back, and loaded again in under a second
+//! when there is something to say.
 //!
 //! The `babble` voice needs no model at all: it turns each syllable into a short
 //! pitched blip, cartoon style, in any language.
@@ -65,6 +66,31 @@ const SUPERTONIC_FILES: [(&str, u64, &str); 7] = [
         "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
     ),
 ];
+/// Piper's vais1000 voice: Vietnamese only, and far more natural in it than Supertonic.
+/// Fed phonemes by `crate::vietnamese`. Dataset licence: CC BY 4.0.
+const PIPER_VI_NAME: &str = "Piper vais1000";
+const PIPER_VI_URL: &str = "https://huggingface.co/csukuangfj/vits-piper-vi_VN-vais1000-medium/resolve/3d92898cf942406c23330da466a831d3d923c2a2/";
+const PIPER_VI_FILES: [(&str, u64, &str); 2] = [
+    (
+        "vi_VN-vais1000-medium.onnx",
+        63201425,
+        "7264e130a2f2e62c2dd586e3790ba054b669f9f72a2bdb2c0d60207136611576",
+    ),
+    (
+        "tokens.txt",
+        921,
+        "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9",
+    ),
+];
+
+/// Whether `config` ends up on Supertonic for `language`, built in or the user's own.
+pub fn uses_supertonic(config: &VoiceConfig, language: &str) -> bool {
+    match &config.model {
+        None => language != "vi",
+        Some(model) => model.kind == "supertonic",
+    }
+}
+
 /// Languages Supertonic 3 accepts (as reported by sherpa-onnx 2.0.3).
 const SUPERTONIC_LANGS: [&str; 31] = [
     "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hi", "hr", "hu",
@@ -222,6 +248,8 @@ enum Synth {
         /// Played this much faster than recorded: higher and cartoonish. The model talks
         /// slower by the same factor, so the pace stays as configured.
         pitch: f32,
+        /// Hand the model Vietnamese phonemes instead of text (Piper voices).
+        vietnamese: bool,
     },
     Babble {
         speaker: i32,
@@ -230,6 +258,22 @@ enum Synth {
 }
 
 impl Engine {
+    /// Take on a new speaker, speed and pitch.
+    fn retune(&mut self, config: &VoiceConfig) {
+        match &mut self.synth {
+            Synth::Model {
+                generation, pitch, ..
+            } => {
+                *pitch = config.pitch.clamp(0.5, 2.0);
+                generation.sid = config.speaker;
+                generation.speed = config.speed / *pitch;
+            }
+            Synth::Babble { speaker, speed } => {
+                (*speaker, *speed) = (config.speaker, config.speed);
+            }
+        }
+    }
+
     /// Samples and their rate, or `None` when synthesis failed.
     fn synthesize(&self, text: &str) -> Option<(Vec<f32>, u32)> {
         match &self.synth {
@@ -237,17 +281,75 @@ impl Engine {
                 tts,
                 generation,
                 pitch,
+                vietnamese,
             } => {
-                let audio =
-                    tts.generate_with_config(text, generation, None::<fn(&[f32], f32) -> bool>)?;
-                let rate = u32::try_from(audio.sample_rate()).ok()?;
-                Some((audio.samples().to_vec(), (rate as f32 * pitch) as u32))
+                let (samples, rate) = if *vietnamese {
+                    speak_phrases(tts, generation, text)?
+                } else {
+                    let audio = tts.generate_with_config(
+                        text,
+                        generation,
+                        None::<fn(&[f32], f32) -> bool>,
+                    )?;
+                    (audio.samples().to_vec(), audio.sample_rate())
+                };
+                let rate = u32::try_from(rate).ok()?;
+                Some((samples, (rate as f32 * pitch) as u32))
             }
             Synth::Babble { speaker, speed } => {
                 Some((babble(text, *speaker, *speed, BABBLE_RATE), BABBLE_RATE))
             }
         }
     }
+}
+
+/// Seconds of silence after a sentence and after a comma, at speed 1.
+const SENTENCE_PAUSE: f32 = 0.38;
+const COMMA_PAUSE: f32 = 0.16;
+
+/// Say Vietnamese one phrase at a time, with pauses of our own between them: the model
+/// barely stops at a comma, and sherpa-onnx leaves little room between sentences.
+fn speak_phrases(
+    tts: &OfflineTts,
+    generation: &GenerationConfig,
+    text: &str,
+) -> Option<(Vec<f32>, i32)> {
+    let phrases = crate::vietnamese::phonemize(text);
+    let mut out = Vec::new();
+    let mut rate = 0;
+    for (index, phrase) in phrases.iter().enumerate() {
+        let config = GenerationConfig {
+            phoneme_codepoints: Some(vec![phrase.chars().map(|c| c as i32).collect()]),
+            ..generation.clone()
+        };
+        let audio = tts.generate_with_config(text, &config, None::<fn(&[f32], f32) -> bool>)?;
+        rate = audio.sample_rate();
+        out.extend_from_slice(trim_silence(audio.samples(), rate));
+        if index + 1 < phrases.len() {
+            let pause = if phrase.ends_with([',', ';', ':']) {
+                COMMA_PAUSE
+            } else {
+                SENTENCE_PAUSE
+            };
+            let seconds = pause / generation.speed.max(0.1);
+            out.extend(std::iter::repeat_n(0.0, (seconds * rate as f32) as usize));
+        }
+    }
+    (!out.is_empty()).then_some((out, rate))
+}
+
+/// The samples without the quiet before and after the speech, keeping a short margin.
+fn trim_silence(samples: &[f32], rate: i32) -> &[f32] {
+    let peak = samples.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+    let loud = |s: &&f32| s.abs() > peak * 0.02;
+    let margin = (rate.max(0) as usize) / 40;
+    let (Some(first), Some(last)) = (
+        samples.iter().position(|s| loud(&s)),
+        samples.iter().rposition(|s| loud(&s)),
+    ) else {
+        return samples;
+    };
+    &samples[first.saturating_sub(margin)..(last + margin + 1).min(samples.len())]
 }
 
 struct Playing {
@@ -285,7 +387,16 @@ impl Worker {
                     }
                 }
                 Ok(Command::Configure(config, language)) => {
-                    if *config != self.config || language != self.language {
+                    let same_model = config.model == self.config.model
+                        && config.steps == self.config.steps
+                        && config.threads == self.config.threads;
+                    if same_model && language == self.language {
+                        // Speaker, speed and pitch: no need to load the model again.
+                        self.config = *config;
+                        if let Some(engine) = &mut self.engine {
+                            engine.retune(&self.config);
+                        }
+                    } else {
                         self.config = *config;
                         self.language = language;
                         self.engine = None;
@@ -540,6 +651,7 @@ fn build_engine(
         ..Default::default()
     };
     let name;
+    let mut vietnamese = false;
     if let Some(custom) = &config.model
         && custom.kind == "babble"
     {
@@ -552,15 +664,34 @@ fn build_engine(
         });
     }
     match &config.model {
+        None if language == "vi" => {
+            name = PIPER_VI_NAME.to_owned();
+            let folder = model_dir().join("piper-vi-vais1000");
+            download(PIPER_VI_URL, &PIPER_VI_FILES, &folder, status).map_err(Status::Failed)?;
+            let file = |index: usize| {
+                Some(
+                    folder
+                        .join(PIPER_VI_FILES[index].0)
+                        .to_string_lossy()
+                        .into_owned(),
+                )
+            };
+            model.vits = OfflineTtsVitsModelConfig {
+                model: file(0),
+                tokens: file(1),
+                ..Default::default()
+            };
+            generation.sid = 0; // a single speaker
+            vietnamese = true;
+        }
         None => {
             name = SUPERTONIC_NAME.to_owned();
-            if !SUPERTONIC_LANGS.contains(&language) {
-                return Err(Status::Unsupported(name));
-            }
-            let folder = model_dir().join("supertonic-3-int8");
-            download_supertonic(&folder, status).map_err(Status::Failed)?;
-            model.supertonic = supertonic_files(&folder);
-            set_supertonic_options(&mut generation, config, language);
+            builtin_supertonic(&mut model, &mut generation, config, language, status)?;
+        }
+        Some(custom) if custom.kind == "supertonic" && custom.folder.is_none() => {
+            name = SUPERTONIC_NAME.to_owned();
+            let lang = custom.lang.as_deref().unwrap_or(language);
+            builtin_supertonic(&mut model, &mut generation, config, lang, status)?;
         }
         Some(custom) => {
             name = custom_name(custom);
@@ -576,6 +707,17 @@ fn build_engine(
                     set_supertonic_options(&mut generation, config, lang);
                 }
                 "vits" | "piper" => {
+                    // sherpa-onnx 2 dropped espeak-ng; without a lexicon the voice
+                    // needs phonemes, which Agent Snitch can only make for Vietnamese.
+                    if custom.lexicon.is_none() {
+                        if piper_language(custom).as_deref() != Some("vi") {
+                            return Err(Status::Failed(
+                                "this Piper voice needs espeak-ng; only Vietnamese ones work"
+                                    .into(),
+                            ));
+                        }
+                        vietnamese = true;
+                    }
                     model.vits = OfflineTtsVitsModelConfig {
                         model: path(&custom.model),
                         lexicon: path(&custom.lexicon),
@@ -650,9 +792,38 @@ fn build_engine(
             tts,
             generation,
             pitch,
+            vietnamese,
         },
         name,
     })
+}
+
+fn builtin_supertonic(
+    model: &mut OfflineTtsModelConfig,
+    generation: &mut GenerationConfig,
+    config: &VoiceConfig,
+    language: &str,
+    status: &dyn Fn(Status),
+) -> Result<(), Status> {
+    if !SUPERTONIC_LANGS.contains(&language) {
+        return Err(Status::Unsupported(SUPERTONIC_NAME.to_owned()));
+    }
+    let folder = model_dir().join("supertonic-3-int8");
+    download(SUPERTONIC_URL, &SUPERTONIC_FILES, &folder, status).map_err(Status::Failed)?;
+    model.supertonic = supertonic_files(&folder);
+    set_supertonic_options(generation, config, language);
+    Ok(())
+}
+
+/// The espeak-ng voice a Piper model was trained with, from the `.onnx.json` beside
+/// it, or the `lang` given in the settings.
+fn piper_language(custom: &ModelConfig) -> Option<String> {
+    let json = custom.path(&custom.model).map(|m| format!("{m}.json"));
+    let voice = json
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|j| j["espeak"]["voice"].as_str().map(str::to_owned));
+    voice.or_else(|| custom.lang.clone())
 }
 
 fn set_supertonic_options(generation: &mut GenerationConfig, config: &VoiceConfig, language: &str) {
@@ -700,9 +871,14 @@ fn custom_name(custom: &ModelConfig) -> String {
     }
 }
 
-/// Fetch any missing or incomplete Supertonic file, checking size and SHA-256.
-fn download_supertonic(folder: &Path, status: &dyn Fn(Status)) -> Result<(), String> {
-    let missing: Vec<_> = SUPERTONIC_FILES
+/// Fetch any missing or incomplete file of a built-in voice, checking size and SHA-256.
+fn download(
+    base_url: &str,
+    files: &[(&str, u64, &str)],
+    folder: &Path,
+    status: &dyn Fn(Status),
+) -> Result<(), String> {
+    let missing: Vec<_> = files
         .iter()
         .filter(|(name, size, _)| {
             std::fs::metadata(folder.join(name)).map(|m| m.len()).ok() != Some(*size)
@@ -722,7 +898,7 @@ fn download_supertonic(folder: &Path, status: &dyn Fn(Status)) -> Result<(), Str
             .build(),
     );
     for (name, size, checksum) in missing {
-        let url = format!("{SUPERTONIC_URL}{name}?download=true");
+        let url = format!("{base_url}{name}?download=true");
         let response = agent
             .get(&url)
             .call()

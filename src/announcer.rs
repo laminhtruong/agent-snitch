@@ -62,7 +62,12 @@ impl Announcer {
             (Category::Done, 15.0),
         ]);
         Self {
-            enabled: HashSet::from([Category::Attention, Category::Progress, Category::Error]),
+            enabled: HashSet::from([
+                Category::Attention,
+                Category::Progress,
+                Category::Error,
+                Category::Done,
+            ]),
             next_time: interval.keys().map(|&c| (c, f64::MIN)).collect(),
             interval,
             pending: HashMap::new(),

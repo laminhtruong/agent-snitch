@@ -11,7 +11,10 @@ mod locale;
 #[cfg(windows)]
 mod overlay;
 mod sessions;
+#[cfg(windows)]
+mod settings;
 mod transcript;
+mod vietnamese;
 mod voice;
 mod watcher;
 
@@ -39,8 +42,10 @@ pub struct App {
     pub demo: AtomicBool,
     /// Re-read config.toml and the locale files.
     pub reload: AtomicBool,
-    /// The language was changed from the menu.
+    /// The language was changed from the settings window.
     pub relocale: AtomicBool,
+    /// The voice was changed from the settings window.
+    pub revoice: AtomicBool,
     /// The character was changed from the menu, or the characters were reloaded.
     pub recharacter: AtomicBool,
     /// Events for the character to react to, drained by the window each frame.
@@ -60,16 +65,32 @@ pub struct Inner {
 }
 
 impl Inner {
-    pub fn locale(&self) -> &Locale {
-        self.locales.choose(&self.state.language)
+    /// The current language, with `{me}` filled in by the chosen character's name.
+    pub fn locale(&self) -> Locale {
+        let locale = self.locales.choose(&self.state.language);
+        locale.named(self.character().spec.display_name(&locale.code))
     }
 
-    fn voice_settings(&self) -> (config::VoiceConfig, String) {
+    /// The chosen character, falling back to Gecko (and then any).
+    pub fn character(&self) -> &Entry {
+        let wanted = &self.state.character;
+        self.characters
+            .iter()
+            .find(|e| e.id == *wanted)
+            .or_else(|| self.characters.iter().find(|e| e.id == "gecko"))
+            .or_else(|| self.characters.first())
+            .expect("built-in characters are always present")
+    }
+
+    /// The voice for the current language, and the language code to give it.
+    pub fn voice_settings(&self) -> (config::VoiceConfig, String) {
         let locale = self.locale();
-        (
-            self.config.voice_for(&locale.code).clone(),
-            locale.meta.voice_lang.clone(),
-        )
+        let voice = self.config.voice_for(&locale.code).clone();
+        let mut voice = self.state.apply_voice(voice);
+        if voice::uses_supertonic(&voice, &locale.meta.voice_lang) {
+            voice.speed *= locale.meta.voice_speed;
+        }
+        (voice, locale.meta.voice_lang.clone())
     }
 }
 
@@ -94,11 +115,66 @@ impl App {
         self.relocale.store(true, Ordering::SeqCst);
     }
 
+    /// Every setting back to default: `config.toml` from the template (the old one kept
+    /// as `config.toml.bak`) and the settings window's choices. Gecko's place on screen
+    /// and the models added from the settings window stay.
+    pub fn reset_settings(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        config::Config::reset(&self.data_dir);
+        let old = std::mem::take(&mut inner.state);
+        inner.state = State {
+            position: old.position,
+            models: old.models,
+            known: old.known,
+            ..State::default()
+        };
+        inner.announcer.enabled = enabled_kinds(&inner.state);
+        if inner
+            .active
+            .is_some_and(|c| !inner.announcer.enabled.contains(&c))
+        {
+            self.voice.stop();
+        }
+        inner.state.save(&self.data_dir);
+        self.reload.store(true, Ordering::SeqCst);
+    }
+
     pub fn set_character(&self, id: String) {
         let mut inner = self.inner.lock().unwrap();
         inner.state.character = id;
         inner.state.save(&self.data_dir);
         self.recharacter.store(true, Ordering::SeqCst);
+        // The lines name the character, so the commentator needs them again.
+        self.relocale.store(true, Ordering::SeqCst);
+    }
+
+    /// Change the voice choices made in the settings window.
+    pub fn update_voice(&self, change: impl FnOnce(&mut config::State)) {
+        let mut inner = self.inner.lock().unwrap();
+        change(&mut inner.state);
+        inner.state.save(&self.data_dir);
+        self.revoice.store(true, Ordering::SeqCst);
+    }
+
+    /// Remember a model added from the settings window and switch to it.
+    pub fn add_model(&self, name: String, model: config::ModelConfig) {
+        self.update_voice(|state| {
+            state.models.retain(|m| m.name != name);
+            state.models.push(config::SavedModel {
+                name: name.clone(),
+                model,
+            });
+            state.voice.model = name;
+        });
+    }
+
+    pub fn remove_model(&self, name: &str) {
+        self.update_voice(|state| {
+            state.models.retain(|m| m.name != name);
+            if state.voice.model == name {
+                state.voice.model.clear();
+            }
+        });
     }
 
     fn react(&self, event: &str) {
@@ -139,11 +215,13 @@ fn brain(app: Arc<App>) {
     let dirs = config::claude_dirs(&app.inner.lock().unwrap().config.claude_dirs);
     let mut watcher = Watcher::new(dirs.iter().map(|d| d.join("projects")).collect());
     let mut monitor = Monitor::new(dirs.iter().map(|d| d.join("sessions")).collect());
-    let mut commentator = Commentator::new(app.inner.lock().unwrap().locale().clone());
+    let mut commentator = Commentator::new(app.inner.lock().unwrap().locale());
     let started = Instant::now();
     while !app.quit.load(Ordering::SeqCst) {
         let reload = app.reload.swap(false, Ordering::SeqCst);
-        if reload || app.relocale.swap(false, Ordering::SeqCst) {
+        let relocale = app.relocale.swap(false, Ordering::SeqCst);
+        let revoice = app.revoice.swap(false, Ordering::SeqCst);
+        if reload || relocale || revoice {
             let mut inner = app.inner.lock().unwrap();
             if reload {
                 let files = load_files(&app.data_dir);
@@ -154,7 +232,7 @@ fn brain(app: Arc<App>) {
                     (files.config, files.locales, files.characters, files.problem);
                 app.recharacter.store(true, Ordering::SeqCst);
             }
-            commentator.set_locale(inner.locale().clone());
+            commentator.set_locale(inner.locale());
             let (voice, language) = inner.voice_settings();
             app.voice.configure(voice, language);
         }
@@ -243,6 +321,14 @@ fn render_sheet(args: &[String]) -> Result<(), String> {
     picture.save_png(out).map_err(|e| e.to_string())
 }
 
+/// The report kinds switched on in `state`.
+fn enabled_kinds(state: &State) -> std::collections::HashSet<Category> {
+    Category::ALL
+        .into_iter()
+        .filter(|c| state.enabled.iter().any(|k| k == c.key()))
+        .collect()
+}
+
 /// Report kinds added in a newer version start out as the defaults say, without
 /// touching the user's choices for the kinds they already know.
 fn switch_on_new_kinds(state: &mut State) {
@@ -293,10 +379,7 @@ fn main() {
     }
 
     let mut announcer = Announcer::new(config.progress_seconds as f64);
-    announcer.enabled = Category::ALL
-        .into_iter()
-        .filter(|c| state.enabled.iter().any(|k| k == c.key()))
-        .collect();
+    announcer.enabled = enabled_kinds(&state);
     let inner = Inner {
         announcer,
         active: None,
@@ -310,7 +393,7 @@ fn main() {
 
     if demo {
         // Say one demo line and exit; handy for trying a voice or a locale.
-        let mut commentator = Commentator::new(inner.locale().clone());
+        let mut commentator = Commentator::new(inner.locale());
         let voice = Voice::spawn(voice_config, language);
         voice.say(commentator.demo());
         voice.wait();
@@ -329,6 +412,7 @@ fn main() {
         demo: AtomicBool::new(false),
         reload: AtomicBool::new(false),
         relocale: AtomicBool::new(false),
+        revoice: AtomicBool::new(false),
         recharacter: AtomicBool::new(false),
         reactions: Mutex::new(Vec::new()),
     });

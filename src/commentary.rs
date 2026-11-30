@@ -326,7 +326,7 @@ mod tests {
             ..Activity::new(Action::Web)
         };
         let text = commentator.describe(Category::Progress, &batch(&[web]));
-        assert!(text.contains("Đàn em của Claude"), "{text}");
+        assert!(text.contains("Đàn em của nó"), "{text}");
     }
 
     #[test]

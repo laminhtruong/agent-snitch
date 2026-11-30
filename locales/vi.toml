@@ -16,19 +16,22 @@
 name = "Tiếng Việt"
 # Language code passed to the Supertonic voice.
 voice_lang = "vi"
+# Supertonic gives Vietnamese too much time per syllable and fills it with gaps and
+# mumbling; speaking faster keeps the line in one breath.
+voice_speed = 1.4
 # "vi" spells numbers out in Vietnamese; "digits" keeps them as digits.
 numbers = "vi"
 # How to read the dot in a file name: auth.ts → "auth chấm ts".
 dot = "chấm"
 
 [ui]
-mascot = "Tắc Kè"
-agent = "Claude"
-subagent = "Đàn em của Claude"
+mascot = "{me}"
+agent = "nó"
+subagent = "đàn em của nó"
 file = "tệp {name}"
 unknown_file = "một tệp"
 place = " bên {name}"
-preview = "Nghe thử giọng Tắc Kè"
+preview = "Nghe thử giọng"
 attention = "Cần sếp hoặc bị kẹt"
 progress = "Tiến độ"
 error = "Lỗi"
@@ -40,260 +43,279 @@ auto_language = "Theo Windows"
 open_config = "Mở thư mục cấu hình"
 reload = "Tải lại cấu hình và lời thoại"
 quit = "Thoát"
+settings = "Cài đặt…"
+settings_title = "Cài đặt Agent Snitch"
+general = "Chung"
+speak_about = "Báo khi có"
+voice = "Giọng nói"
+voice_model = "Model"
+voice_default = "Theo config.toml"
+voice_builtin = "Supertonic 3 (có sẵn, nói thành lời)"
+voice_babble = "Líu lo (không cần tải, nói bập bẹ)"
+add_model = "Thêm model…"
+remove_model = "Gỡ model"
+pick_model = "Chọn file .onnx của một model giọng sherpa-onnx"
+add_model_failed = "Không thêm được model này"
+speaker = "Người nói"
+speed = "Tốc độ"
+pitch = "Cao độ"
+reset_voice = "Đặt lại giọng"
+close = "Đóng"
+reset_all = "Khôi phục mặc định"
+reset_all_confirm = "Đưa mọi cài đặt về mặc định? config.toml cũ được giữ lại thành config.toml.bak; các model đã thêm và vị trí nhân vật vẫn giữ nguyên."
 status_preparing = "Đang chuẩn bị giọng…"
 status_downloading = "Đang tải giọng lần đầu… {n}%"
 status_loading = "Đang khởi động giọng…"
 status_ready = "Giọng offline · {name}"
 status_sleeping = "Giọng đang nghỉ · {name}"
-status_unsupported = "Giọng {name} chưa nói được ngôn ngữ này · gắn model riêng trong cấu hình"
+status_unsupported = "Giọng {name} chưa nói được ngôn ngữ này · thêm model riêng trong Cài đặt"
 status_failed = "Chưa mở được giọng · {reason}"
 
 [talk]
 openers = [
     "Sếp ơi!",
-    "Có tin mới!",
-    "À há!",
-    "Úi chà!",
-    "Nói nhỏ sếp nghe nè!",
-    "Em vừa hóng được!",
-    "Tin nóng hổi đây!",
-    "Báo cáo sếp!",
-    "Ê ê, sếp ơi!",
-    "Em mách nha!",
+    "Ê sếp!",
+    "Nè nè!",
+    "Trời ơi sếp!",
+    "Ủa sếp ơi!",
+    "Sếp nghe nè!",
+    "Hóng nè sếp!",
+    "Có chuyện rồi!",
+    "Nói nhỏ nghe nè!",
+    "Sếp ơi sếp!",
 ]
 
 # Said when the user picks "test the voice".
 demo = [
-    "Ta đa! Tắc Kè lên sóng. Từ giờ Claude làm gì, em mách sếp hết!",
-    "Tắc Kè có mặt! Em nằm vùng trên màn hình, Claude đụng tệp nào em biết tệp đó.",
-    "A lô a lô, Tắc Kè thử giọng. Sếp cứ làm việc, để em canh con Claude cho.",
-    "Em là Tắc Kè chuyên hóng hớt. Có biến là em réo sếp liền!",
+    "{me} đây! Sếp cứ làm đi, có gì em hóng rồi kể cho.",
+    "A lô a lô, {me} nghe rõ hông sếp?",
+    "{me} ngồi đây canh nha. Nó đụng tệp nào em biết hết.",
+    "Em là {me}, chuyên hóng chuyện. Có gì là em kể liền.",
 ]
 
 [actions.read]
 lines = [
-    "{who} vừa đọc {file}",
-    "{who} vừa giở {file} ra xem",
-    "{who} đang dí mắt vào {file}",
-    "{who} vừa lật {file} ra nghiền ngẫm",
+    "{who} đang đọc {file}",
+    "{who} mở {file} ra coi",
+    "{who} đang dò {file}",
+    "{who} lật {file} ra đọc",
 ]
 quips = [
-    "Thám tử đang vào vai!",
-    "Coi bộ hồ sơ này có chuyện.",
-    "Em để mắt tiếp nha.",
-    "Đọc kỹ vậy chắc sắp ra tay rồi.",
-    "Học bài trước khi thi, ngoan ghê.",
+    "Đọc gì mà chăm dữ vậy trời.",
+    "Coi bộ sắp sửa gì rồi đó.",
+    "Đọc kỹ ghê ta.",
+    "Ừa, đọc trước cho chắc.",
+    "Để em coi nó tính làm gì.",
 ]
 
 [actions.search]
 lines = [
-    "{who} đang lục tung mã nguồn",
-    "{who} vừa mở cuộc truy tìm trong mã nguồn",
-    "{who} đang soi từng ngóc ngách dự án",
-    "{who} đang đi tìm kim đáy bể",
+    "{who} đang lục code",
+    "{who} đang đi tìm gì đó trong dự án",
+    "{who} đang lục tung hết lên",
+    "{who} đang tìm đồ",
 ]
 quips = [
-    "Ai giấu manh mối thì khai mau!",
-    "Đội soi mã đã vào vị trí.",
-    "Em nằm vùng tiếp đây.",
-    "Tìm thấy gì em báo liền.",
+    "Lục tung hết rồi kìa.",
+    "Mất cái gì mà tìm dữ vậy.",
+    "Tìm hoài hông thấy hả.",
+    "Thấy gì em báo nha.",
 ]
 
 [actions.edit]
 lines = [
-    "{who} bắt đầu sửa {file}",
-    "{who} vừa xắn tay chỉnh {file}",
-    "{who} đang đụng dao kéo vào {file}",
+    "{who} đang sửa {file}",
+    "{who} bắt đầu đụng vô {file}",
     "{who} vừa viết lại một khúc trong {file}",
+    "{who} đang chỉnh {file}",
 ]
 quips = [
-    "Em trực hiện trường đây.",
-    "Tay áo đã xắn, để xem sao!",
-    "Có biến thì em mách ngay.",
-    "Mong là sửa đúng chỗ, chứ đừng sửa đúng một chỗ khác.",
-    "Tiếng gõ phím nghe rất tự tin.",
+    "Sửa rồi đó sếp.",
+    "Hy vọng sửa đúng chỗ.",
+    "Gõ lẹ ghê.",
+    "Ủa, sửa nữa hả.",
+    "Để coi lát có chạy hông.",
 ]
 
 [actions.shell]
 lines = [
     "{who} vừa chạy một lệnh",
-    "{who} vừa gọi cửa sổ dòng lệnh",
-    "{who} đang gõ lệnh lạch cạch",
-    "{who} vừa sai máy làm một việc",
+    "{who} đang gõ lệnh",
+    "{who} vừa bắt máy làm việc",
+    "{who} chạy cái gì đó trong dòng lệnh",
 ]
 quips = [
-    "Phòng máy lại lạch cạch!",
-    "Máy làm việc, em làm chứng.",
-    "Em chưa rời hiện trường.",
-    "Lệnh gì em không biết, nhưng nghe rất nguy hiểm.",
+    "Chạy cái gì đó, em cũng hông hiểu nữa.",
+    "Lạch cạch lạch cạch.",
+    "Để coi có nổ gì hông.",
+    "Máy chạy, em ngồi coi.",
 ]
 
 [actions.test]
 lines = [
     "{who} bắt đầu chạy kiểm thử",
-    "{who} vừa đưa bài kiểm thử lên sàn",
-    "{who} đang nộp bài cho thầy chấm",
-    "{who} vừa bấm nút chạy kiểm thử",
+    "{who} đang chạy thử coi có lỗi hông",
+    "{who} vừa bấm chạy kiểm thử",
 ]
 quips = [
-    "Mời cả phòng nín thở!",
-    "Giờ thi bắt đầu!",
-    "Khoan mở tiệc, chờ kết quả đã.",
-    "Em khoanh tay cầu nguyện.",
+    "Hồi hộp quá sếp ơi.",
+    "Cầu trời cho qua.",
+    "Chờ chút coi xanh hay đỏ.",
+    "Đừng có đỏ nha, đừng có đỏ nha.",
 ]
 
 [actions.test_ok]
 lines = [
-    "Kiểm thử chạy xong, không báo lỗi",
-    "{who} chạy kiểm thử xong, không lỗi nào",
-    "Bài kiểm thử vừa qua trót lọt",
+    "Kiểm thử qua hết",
+    "{who} chạy kiểm thử, không lỗi nào",
+    "Kiểm thử xanh rồi",
 ]
 quips = [
-    "Cho em thả lỏng cái đuôi!",
-    "Thở ra được một nhịp rồi.",
-    "Em xin một tràng vỗ tay nhỏ!",
-    "Hôm nay Claude được điểm mười.",
+    "Qua hết! Hiếm à nha.",
+    "Em thả lỏng được rồi!",
+    "Ngon lành.",
+    "Hôm nay ngon nha.",
 ]
 
 [actions.test_error]
 lines = [
-    "Kiểm thử vừa báo lỗi",
-    "{who} vừa vấp ở bước kiểm thử",
-    "Bài kiểm thử của {who} vừa đỏ lòm",
+    "Kiểm thử báo lỗi",
+    "Kiểm thử của {who} đỏ rồi",
+    "{who} chạy kiểm thử, có lỗi",
 ]
 quips = [
-    "Khoan dọn tiệc, có biến!",
-    "Bài kiểm thử chưa chịu hợp tác.",
-    "Em xin cất pháo giấy.",
-    "Em nghe mùi khét rồi đó.",
+    "Thôi xong, đỏ rồi.",
+    "Hồi nãy còn tự tin lắm mà.",
+    "Chưa qua sếp ơi.",
+    "Ui, căng.",
 ]
 
 [actions.error]
 lines = [
-    "Một thao tác của {who} vừa báo lỗi",
-    "{who} vừa đụng một lỗi",
-    "{who} vừa vấp cục đá",
+    "{who} vừa dính lỗi",
+    "Một thao tác của {who} báo lỗi",
+    "{who} vừa vấp",
 ]
 quips = [
-    "Có một cú vấp, em báo sếp!",
-    "Để xem nó gỡ vụ này ra sao.",
-    "Em ghi vào sổ hóng hớt.",
-    "Té thì đứng dậy, Claude ơi.",
+    "Ui, vấp rồi.",
+    "Để coi nó gỡ sao.",
+    "Em ghi sổ nha.",
+    "Hông sao, làm lại.",
 ]
 
 [actions.web]
 lines = [
-    "{who} vừa lên mạng tra cứu",
-    "{who} đang lướt mạng tìm tài liệu",
-    "{who} vừa ghé một trang web",
+    "{who} lên mạng tra",
+    "{who} đang lướt web",
+    "{who} vừa mở một trang web",
 ]
 quips = [
-    "Hy vọng là đi học chứ không phải đi chơi.",
-    "Em canh không cho lướt mạng xã hội.",
-    "Kiến thức bốn phương đang đổ về.",
+    "Lên mạng tra bài, hông biết có tra thiệt hông.",
+    "Tra lẹ rồi về làm nha.",
+    "Hỏi thầy Google rồi.",
 ]
 
 [actions.spawn]
 lines = [
-    "{who} vừa sai đàn em đi làm việc",
-    "{who} vừa giao việc cho một trợ lý con",
-    "{who} vừa phái một đệ tử ra trận",
+    "{who} vừa sai một trợ lý đi làm",
+    "{who} giao việc cho đàn em",
+    "{who} vừa gọi thêm người phụ",
 ]
 quips = [
-    "Làm sếp sướng thật.",
-    "Đàn em đi đâu em theo đó.",
-    "Biết giao việc là biết làm lãnh đạo.",
+    "Ủa, nó sai người khác làm luôn kìa.",
+    "Làm sếp sướng ghê.",
+    "Có đệ rồi ha.",
 ]
 
 [actions.done]
 lines = [
-    "{who} vừa trả lời xong lượt này",
-    "{who} chốt lời cho lượt này rồi",
-    "{who} vừa nộp bài cho sếp",
+    "{who} làm xong lượt này rồi",
+    "{who} trả lời xong rồi",
+    "{who} nộp bài rồi đó",
 ]
 quips = [
-    "Tắc Kè xin nghỉ lấy hơi!",
-    "Em hạ mic cho lượt này nha.",
-    "Sếp rảnh thì ghé xem lời khai.",
-    "Tới lượt sếp ra đề tiếp rồi.",
+    "{me} nghỉ xíu nha.",
+    "Tới sếp rồi đó.",
+    "Sếp coi thử đi.",
+    "Xong, giờ chờ sếp.",
 ]
 
 # Story lines, used instead of the plain line when the situation fits.
 [actions.waiting_permission]
 lines = [
     "{who}{where} đang chờ sếp cho phép",
-    "{who}{where} cần sếp gật đầu mới làm tiếp được",
-    "{who}{where} đang xin quyền làm một việc",
+    "{who}{where} xin phép làm một việc",
+    "{who}{where} cần sếp gật đầu",
 ]
 quips = [
-    "Nó ngồi nhìn cái nút mãi rồi đó.",
-    "Sếp duyệt giùm cái!",
-    "Sếp liếc qua một chút đi.",
+    "Nó ngồi chờ nãy giờ á.",
+    "Sếp bấm giùm cái.",
+    "Sếp ơi, nó đợi sếp kìa.",
 ]
 
 [actions.waiting_plan]
 lines = [
-    "{who}{where} vừa viết xong kế hoạch, chờ sếp duyệt",
-    "{who}{where} có kế hoạch đang chờ sếp xem",
+    "{who}{where} viết xong kế hoạch, chờ sếp duyệt",
+    "{who}{where} có kế hoạch chờ sếp coi",
 ]
 quips = [
-    "Bản vẽ đã nằm trên bàn sếp.",
-    "Sếp chưa gật thì chưa ai dám động tay.",
+    "Sếp chưa gật là nó chưa làm đâu.",
+    "Sếp đọc thử đi.",
 ]
 
 [actions.waiting_question]
 lines = [
-    "{who}{where} đang có câu hỏi cho sếp",
+    "{who}{where} có câu hỏi cho sếp",
     "{who}{where} đang chờ sếp trả lời",
     "{who}{where} cần sếp chọn giùm",
 ]
 quips = [
-    "Nó đâu có đọc được suy nghĩ của sếp.",
-    "Có người đang ngóng sếp kìa!",
+    "Nó hỏi sếp kìa.",
+    "Nó đâu biết sếp nghĩ gì đâu.",
 ]
 
 [actions.stuck_command]
 lines = [
-    "Có lệnh{where} chạy lâu lắm rồi",
+    "Có lệnh{where} chạy lâu quá rồi",
     "{who}{where} vẫn đang chờ một lệnh chạy chậm",
 ]
 quips = [
-    "Không biết kẹt hay đang nghĩ sâu.",
-    "Sếp ngó thử xem sao.",
-    "Em đếm từng giây luôn đó.",
+    "Kẹt hay đang chạy thiệt đây.",
+    "Sếp ngó thử cái.",
+    "Lâu dữ vậy trời.",
 ]
 
 [actions.stuck_quiet]
 lines = [
-    "{who}{where} im re mấy phút rồi",
-    "{who}{where} lâu lắm rồi không động tĩnh gì",
+    "{who}{where} im mấy phút rồi",
+    "{who}{where} nãy giờ hông thấy động tĩnh gì",
 ]
 quips = [
-    "Đang suy nghĩ hay bị kẹt đây?",
-    "Im quá, em thấy hơi lo.",
-    "Sếp hỏi thăm nó một tiếng đi.",
+    "Đang nghĩ hay ngủ luôn rồi.",
+    "Im quá em thấy lo.",
+    "Sếp hỏi thăm nó cái.",
 ]
 
 [story]
 # Several reads gathered into one progress report.
 reads = [
-    "{who} đã đọc {n} lượt, gần nhất là {file}",
-    "{who} lật liền {n} lượt tài liệu, mới nhất là {file}",
+    "{who} đọc {n} lượt rồi, mới nhất là {file}",
+    "{who} lật liền {n} lượt, mới nhất là {file}",
 ]
 # Put before the line when many reads led up to an edit or a test run.
 reads_then = [
     "Đọc {n} lượt xong",
-    "Nghiên cứu {n} lượt xong xuôi",
+    "Coi {n} lượt xong",
 ]
 error_repeat = [
-    "Loại lỗi này lặp lại {n} lần trong đợt này rồi",
-    "Lỗi kiểu này là lần thứ {n} đó sếp",
+    "Lỗi này {n} lần rồi đó sếp",
+    "Lần thứ {n} rồi đó sếp",
 ]
 test_fail_streak = [
     "Kiểm thử trượt {n} lần liền rồi",
-    "Lần thứ {n} kiểm thử báo lỗi",
+    "Lần thứ {n} kiểm thử đỏ",
 ]
 test_ok_after_fail = [
-    "Sau {n} lần trượt, kiểm thử cuối cùng cũng qua",
-    "Trượt {n} lần, giờ kiểm thử mới chịu xanh",
+    "Trượt {n} lần, cuối cùng cũng qua",
+    "Sau {n} lần đỏ, giờ mới chịu xanh",
 ]

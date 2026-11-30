@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use toml::Table;
 
 const BUILT_IN: [(&str, &str); 2] = [
@@ -16,7 +16,7 @@ const BUILT_IN: [(&str, &str); 2] = [
     ("vi", include_str!("../locales/vi.toml")),
 ];
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Locale {
     #[serde(skip)]
     pub code: String,
@@ -27,15 +27,17 @@ pub struct Locale {
     pub story: Story,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Meta {
     pub name: String,
     pub voice_lang: String,
+    /// Speed factor for the built-in Supertonic voice in this language.
+    pub voice_speed: f32,
     pub numbers: String,
     pub dot: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Ui {
     pub mascot: String,
     pub agent: String,
@@ -56,6 +58,26 @@ pub struct Ui {
     pub open_config: String,
     pub reload: String,
     pub quit: String,
+    pub settings: String,
+    pub settings_title: String,
+    pub general: String,
+    pub speak_about: String,
+    pub voice: String,
+    pub voice_model: String,
+    pub voice_default: String,
+    pub voice_builtin: String,
+    pub voice_babble: String,
+    pub add_model: String,
+    pub remove_model: String,
+    pub pick_model: String,
+    pub add_model_failed: String,
+    pub speaker: String,
+    pub speed: String,
+    pub pitch: String,
+    pub reset_voice: String,
+    pub close: String,
+    pub reset_all: String,
+    pub reset_all_confirm: String,
     pub status_preparing: String,
     pub status_downloading: String,
     pub status_loading: String,
@@ -65,19 +87,19 @@ pub struct Ui {
     pub status_failed: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Talk {
     pub openers: Vec<String>,
     pub demo: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ActionLines {
     pub lines: Vec<String>,
     pub quips: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Story {
     pub reads: Vec<String>,
     pub reads_then: Vec<String>,
@@ -158,6 +180,30 @@ impl Locales {
 }
 
 impl Locale {
+    /// This locale with `{me}` in every line and label replaced by the character's name,
+    /// so Parrot does not introduce itself as Gecko.
+    pub fn named(&self, name: &str) -> Locale {
+        fn fill(value: &mut toml::Value, name: &str) {
+            match value {
+                toml::Value::String(s) if s.contains("{me}") => *s = s.replace("{me}", name),
+                toml::Value::Array(items) => items.iter_mut().for_each(|v| fill(v, name)),
+                toml::Value::Table(table) => table.iter_mut().for_each(|(_, v)| fill(v, name)),
+                _ => {}
+            }
+        }
+        let Ok(mut value) = toml::Value::try_from(self) else {
+            return self.clone();
+        };
+        fill(&mut value, name);
+        match value.try_into::<Locale>() {
+            Ok(mut named) => {
+                named.code = self.code.clone();
+                named
+            }
+            Err(_) => self.clone(),
+        }
+    }
+
     fn is_complete(&self) -> bool {
         let lists = [
             &self.talk.openers,
@@ -247,7 +293,18 @@ mod tests {
 
         let vi = locales.choose("vi");
         assert_eq!(vi.ui.quit, "Biến");
-        assert_eq!(vi.ui.preview, "Nghe thử giọng Tắc Kè");
+        assert_eq!(vi.ui.preview, "Nghe thử giọng");
+        let parrot = vi.named("Vẹt");
+        assert!(
+            parrot
+                .talk
+                .openers
+                .iter()
+                .chain(&parrot.talk.demo)
+                .all(|l| !l.contains("{me}"))
+        );
+        assert!(parrot.talk.demo.iter().any(|l| l.contains("Vẹt")));
+        assert_eq!(parrot.code, "vi");
         let ja = locales.choose("ja");
         assert_eq!(
             (ja.meta.name.as_str(), ja.meta.voice_lang.as_str()),
