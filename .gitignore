@@ -1,16 +1,1 @@
-# Rust
-target/
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
-build/
-*.spec
-
-# Bản .exe PyInstaller cũ: không phát hành file .exe chưa ký số (xem idea.md, Giai đoạn 4)
-dist/
-
-# Bản sao lưu plan cũ trước khi có git
-idea.old.md
+/target/

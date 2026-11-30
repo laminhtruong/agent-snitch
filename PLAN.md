@@ -1,0 +1,73 @@
+# Agent Snitch — Plan
+
+## Goal
+
+A fun companion, not a monitoring tool: a gecko that watches AI coding agents work and
+gossips about it out loud, so watching the terminal is optional and waiting is less boring.
+
+Constraints:
+- Never interfere with the agent and never require changing its configuration.
+- Zero tokens: no LLM calls, nothing sent off the machine. Speech is synthesised locally.
+- One small native executable; no Python, Node or installer prerequisites.
+- Open source; every user-facing string localisable; any sherpa-onnx voice pluggable.
+
+## Status (2026-11-30)
+
+Rust rewrite done; the Python prototype was removed (it remains in git history).
+
+| Area | State |
+| :--- | :--- |
+| Claude Code transcripts | Main sessions and subagents; skips history, partial and oversized lines |
+| Events | read, search, edit, shell, test started / passed / failed, tool error, web, subagent spawned, turn finished |
+| Pacing | 4 switches (progress, errors, every action, turn finished); batching, stale-drop, de-duplication |
+| Commentary | opener + event + quip, never the same line twice in a row; read counts, failure streaks, "finally passed after N failures" |
+| Localisation | `en`, `vi` built in; user files override per key or add languages; follows the Windows locale or the menu choice |
+| Voice | Supertonic 3 (31 languages) auto-downloaded with SHA-256 check; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; unloads after 5 idle minutes |
+| Overlay | Win32 layered window with per-pixel alpha, drag, hop while talking, localised right-click menu, single instance, position remembered |
+| Tests | 21 unit tests (`cargo test`) |
+
+### Measurements (24-thread desktop, Windows 11)
+
+| | Value |
+| :--- | :--- |
+| Executable | 22.9 MB, static C runtime, depends only on system DLLs |
+| Voice load | 0.6 s (reload after unload 0.85 s) |
+| Synthesis | 1.0–2.5 s for 8.5 s of audio |
+| Memory while talking | ~270–330 MB (the ONNX model) |
+| Memory after unload | ~17–20 MB private |
+
+Language choice does not change speed: the heavy part is ONNX Runtime either way. Rust
+was chosen for a small single binary, low idle memory and direct Win32 access.
+
+## Risks
+
+| Risk | Mitigation |
+| :--- | :--- |
+| Claude Code's transcript format is internal and may change | Lenient parsing; tests on representative records; optional hooks channel (below) |
+| Unsigned executables trigger SmartScreen | Ship through package managers (no browser download mark); SignPath Foundation offers free signing for open source |
+| Built-in voice lacks Chinese and Thai | Per-language custom models |
+| DPI: the overlay is bitmap-scaled on high-DPI screens (slightly soft) | Per-monitor DPI awareness with a larger sprite |
+
+## Next
+
+1. **Release pipeline**: GitHub Actions build + test, cache the sherpa-onnx download,
+   publish binaries; distribute through Scoop/winget and a PyPI wheel via
+   `maturin` (`uv tool install agent-snitch`). Pick a license.
+2. **Speech bubble** showing the last line next to Gecko, and a "mute for 30 minutes" item.
+3. **Crisp on high-DPI** screens (per-monitor DPI awareness, 2× sprite).
+4. **More agents** with JSONL transcripts: Codex CLI (`~/.codex/sessions`), Gemini CLI.
+   Introduce a `Source` trait when the second one lands.
+5. **Claude Code hooks** as an optional, documented event channel.
+6. **Personalities**: alternative line sets per locale (polite, savage, pirate…).
+7. **macOS** (the core is platform-neutral; overlay and audio output need a port).
+8. Cursor/Windsurf (state lives in SQLite; harder).
+
+## Decisions
+
+- **No local LLM for commentary.** Gemma 3 270M (Q4_0 and IQ2_XXS) produced off-topic
+  lines or repeated the prompt's example; hand-written lines fitted every situation better.
+- **No Tauri.** WebView2 alone costs ~80–150 MB; a raw Win32 layered window is lighter
+  and renders alpha edges cleanly.
+- **Polling over file-system notifications.** A few hundred `stat` calls every 0.5 s cost
+  nothing and never miss a change.
+- **No Edge-TTS.** Unofficial API and it sends text off the machine.

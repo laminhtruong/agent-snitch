@@ -1,0 +1,240 @@
+# Vietnamese for Agent Snitch (Tắc Kè Mách Lẻo).
+#
+# To customise, put a file with the same name in %APPDATA%\AgentSnitch\locales\
+# containing only the keys you want to change; everything else comes from here.
+# Missing keys fall back to en.toml.
+#
+# A report = opener + what happened + a quip.
+# Placeholders:
+#   {who}  ui.agent, or ui.subagent when a subagent did the work
+#   {file} ui.file with the file name, or ui.unknown_file
+#   {n}    a number (spelled out in Vietnamese when meta.numbers = "vi")
+# Write the way people talk; symbols trip up the voice.
+
+[meta]
+name = "Tiếng Việt"
+# Language code passed to the Supertonic voice.
+voice_lang = "vi"
+# "vi" spells numbers out in Vietnamese; "digits" keeps them as digits.
+numbers = "vi"
+# How to read the dot in a file name: auth.ts → "auth chấm ts".
+dot = "chấm"
+
+[ui]
+mascot = "Tắc Kè"
+agent = "Claude"
+subagent = "Đàn em của Claude"
+file = "tệp {name}"
+unknown_file = "một tệp"
+preview = "Nghe thử giọng Tắc Kè"
+progress = "Tiến độ"
+error = "Lỗi"
+detail = "Từng thao tác"
+done = "Xong lượt"
+language = "Ngôn ngữ"
+auto_language = "Theo Windows"
+open_config = "Mở thư mục cấu hình"
+reload = "Tải lại cấu hình và lời thoại"
+quit = "Thoát"
+status_preparing = "Đang chuẩn bị giọng…"
+status_downloading = "Đang tải giọng lần đầu… {n}%"
+status_loading = "Đang khởi động giọng…"
+status_ready = "Giọng offline · {name}"
+status_sleeping = "Giọng đang nghỉ · {name}"
+status_unsupported = "Giọng {name} chưa nói được ngôn ngữ này · gắn model riêng trong cấu hình"
+status_failed = "Chưa mở được giọng · {reason}"
+
+[talk]
+openers = [
+    "Sếp ơi!",
+    "Có tin mới!",
+    "À há!",
+    "Úi chà!",
+    "Nói nhỏ sếp nghe nè!",
+    "Em vừa hóng được!",
+    "Tin nóng hổi đây!",
+    "Báo cáo sếp!",
+    "Ê ê, sếp ơi!",
+    "Em mách nha!",
+]
+
+# Said when the user picks "test the voice".
+demo = [
+    "Ta đa! Tắc Kè lên sóng. Từ giờ Claude làm gì, em mách sếp hết!",
+    "Tắc Kè có mặt! Em nằm vùng trên màn hình, Claude đụng tệp nào em biết tệp đó.",
+    "A lô a lô, Tắc Kè thử giọng. Sếp cứ làm việc, để em canh con Claude cho.",
+    "Em là Tắc Kè chuyên hóng hớt. Có biến là em réo sếp liền!",
+]
+
+[actions.read]
+lines = [
+    "{who} vừa đọc {file}",
+    "{who} vừa giở {file} ra xem",
+    "{who} đang dí mắt vào {file}",
+    "{who} vừa lật {file} ra nghiền ngẫm",
+]
+quips = [
+    "Thám tử đang vào vai!",
+    "Coi bộ hồ sơ này có chuyện.",
+    "Em để mắt tiếp nha.",
+    "Đọc kỹ vậy chắc sắp ra tay rồi.",
+    "Học bài trước khi thi, ngoan ghê.",
+]
+
+[actions.search]
+lines = [
+    "{who} đang lục tung mã nguồn",
+    "{who} vừa mở cuộc truy tìm trong mã nguồn",
+    "{who} đang soi từng ngóc ngách dự án",
+    "{who} đang đi tìm kim đáy bể",
+]
+quips = [
+    "Ai giấu manh mối thì khai mau!",
+    "Đội soi mã đã vào vị trí.",
+    "Em nằm vùng tiếp đây.",
+    "Tìm thấy gì em báo liền.",
+]
+
+[actions.edit]
+lines = [
+    "{who} bắt đầu sửa {file}",
+    "{who} vừa xắn tay chỉnh {file}",
+    "{who} đang đụng dao kéo vào {file}",
+    "{who} vừa viết lại một khúc trong {file}",
+]
+quips = [
+    "Em trực hiện trường đây.",
+    "Tay áo đã xắn, để xem sao!",
+    "Có biến thì em mách ngay.",
+    "Mong là sửa đúng chỗ, chứ đừng sửa đúng một chỗ khác.",
+    "Tiếng gõ phím nghe rất tự tin.",
+]
+
+[actions.shell]
+lines = [
+    "{who} vừa chạy một lệnh",
+    "{who} vừa gọi cửa sổ dòng lệnh",
+    "{who} đang gõ lệnh lạch cạch",
+    "{who} vừa sai máy làm một việc",
+]
+quips = [
+    "Phòng máy lại lạch cạch!",
+    "Máy làm việc, em làm chứng.",
+    "Em chưa rời hiện trường.",
+    "Lệnh gì em không biết, nhưng nghe rất nguy hiểm.",
+]
+
+[actions.test]
+lines = [
+    "{who} bắt đầu chạy kiểm thử",
+    "{who} vừa đưa bài kiểm thử lên sàn",
+    "{who} đang nộp bài cho thầy chấm",
+    "{who} vừa bấm nút chạy kiểm thử",
+]
+quips = [
+    "Mời cả phòng nín thở!",
+    "Giờ thi bắt đầu!",
+    "Khoan mở tiệc, chờ kết quả đã.",
+    "Em khoanh tay cầu nguyện.",
+]
+
+[actions.test_ok]
+lines = [
+    "Kiểm thử chạy xong, không báo lỗi",
+    "{who} chạy kiểm thử xong, không lỗi nào",
+    "Bài kiểm thử vừa qua trót lọt",
+]
+quips = [
+    "Cho em thả lỏng cái đuôi!",
+    "Thở ra được một nhịp rồi.",
+    "Em xin một tràng vỗ tay nhỏ!",
+    "Hôm nay Claude được điểm mười.",
+]
+
+[actions.test_error]
+lines = [
+    "Kiểm thử vừa báo lỗi",
+    "{who} vừa vấp ở bước kiểm thử",
+    "Bài kiểm thử của {who} vừa đỏ lòm",
+]
+quips = [
+    "Khoan dọn tiệc, có biến!",
+    "Bài kiểm thử chưa chịu hợp tác.",
+    "Em xin cất pháo giấy.",
+    "Em nghe mùi khét rồi đó.",
+]
+
+[actions.error]
+lines = [
+    "Một thao tác của {who} vừa báo lỗi",
+    "{who} vừa đụng một lỗi",
+    "{who} vừa vấp cục đá",
+]
+quips = [
+    "Có một cú vấp, em báo sếp!",
+    "Để xem nó gỡ vụ này ra sao.",
+    "Em ghi vào sổ hóng hớt.",
+    "Té thì đứng dậy, Claude ơi.",
+]
+
+[actions.web]
+lines = [
+    "{who} vừa lên mạng tra cứu",
+    "{who} đang lướt mạng tìm tài liệu",
+    "{who} vừa ghé một trang web",
+]
+quips = [
+    "Hy vọng là đi học chứ không phải đi chơi.",
+    "Em canh không cho lướt mạng xã hội.",
+    "Kiến thức bốn phương đang đổ về.",
+]
+
+[actions.spawn]
+lines = [
+    "{who} vừa sai đàn em đi làm việc",
+    "{who} vừa giao việc cho một trợ lý con",
+    "{who} vừa phái một đệ tử ra trận",
+]
+quips = [
+    "Làm sếp sướng thật.",
+    "Đàn em đi đâu em theo đó.",
+    "Biết giao việc là biết làm lãnh đạo.",
+]
+
+[actions.done]
+lines = [
+    "{who} vừa trả lời xong lượt này",
+    "{who} chốt lời cho lượt này rồi",
+    "{who} vừa nộp bài cho sếp",
+]
+quips = [
+    "Tắc Kè xin nghỉ lấy hơi!",
+    "Em hạ mic cho lượt này nha.",
+    "Sếp rảnh thì ghé xem lời khai.",
+    "Tới lượt sếp ra đề tiếp rồi.",
+]
+
+# Story lines, used instead of the plain line when the situation fits.
+[story]
+# Several reads gathered into one progress report.
+reads = [
+    "{who} đã đọc {n} lượt, gần nhất là {file}",
+    "{who} lật liền {n} lượt tài liệu, mới nhất là {file}",
+]
+# Put before the line when many reads led up to an edit or a test run.
+reads_then = [
+    "Đọc {n} lượt xong",
+    "Nghiên cứu {n} lượt xong xuôi",
+]
+error_repeat = [
+    "Loại lỗi này lặp lại {n} lần trong đợt này rồi",
+    "Lỗi kiểu này là lần thứ {n} đó sếp",
+]
+test_fail_streak = [
+    "Kiểm thử trượt {n} lần liền rồi",
+    "Lần thứ {n} kiểm thử báo lỗi",
+]
+test_ok_after_fail = [
+    "Sau {n} lần trượt, kiểm thử cuối cùng cũng qua",
+    "Trượt {n} lần, giờ kiểm thử mới chịu xanh",
+]

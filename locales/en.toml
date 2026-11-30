@@ -1,0 +1,211 @@
+# English for Agent Snitch (Gecko the Snitch).
+#
+# This file is also the fallback for any language: a new locale only needs the
+# keys it wants to translate. To customise, put a file with the same name in
+# %APPDATA%\AgentSnitch\locales\ containing just the keys you want to change.
+#
+# Placeholders: {who} agent name, {file} file phrase, {n} a number.
+# Write it the way people talk; symbols trip up the voice.
+
+[meta]
+name = "English"
+# Language code passed to the Supertonic voice.
+voice_lang = "en"
+# "digits" keeps numbers as digits; "vi" spells them out in Vietnamese.
+numbers = "digits"
+# How to read the dot in a file name: auth.ts → "auth dot ts".
+dot = "dot"
+
+[ui]
+mascot = "Gecko"
+agent = "Claude"
+subagent = "Claude's sidekick"
+file = "{name}"
+unknown_file = "a file"
+preview = "Test Gecko's voice"
+progress = "Progress"
+error = "Errors"
+detail = "Every action"
+done = "Turn finished"
+language = "Language"
+auto_language = "Follow Windows"
+open_config = "Open settings folder"
+reload = "Reload settings and lines"
+quit = "Quit"
+status_preparing = "Getting the voice ready…"
+status_downloading = "Downloading the voice (first run)… {n}%"
+status_loading = "Starting the voice…"
+status_ready = "Offline voice · {name}"
+status_sleeping = "Voice resting · {name}"
+status_unsupported = "{name} can't speak this language · add your own model in settings"
+status_failed = "Couldn't start the voice · {reason}"
+
+[talk]
+openers = [
+    "Psst, boss!",
+    "Breaking news!",
+    "Aha!",
+    "Whoa!",
+    "Hot off the press!",
+    "Boss, you won't believe this!",
+    "Snitch report!",
+    "Hey hey, boss!",
+]
+demo = [
+    "Ta da! Gecko is on the air. Whatever Claude does, I'll tell you all about it.",
+    "Gecko reporting for duty! If Claude touches a file, I'll know.",
+    "Testing, testing. You keep working, boss, I'll keep an eye on Claude.",
+]
+
+[actions.read]
+lines = [
+    "{who} just read {file}",
+    "{who} is poring over {file}",
+    "{who} just opened {file} for a closer look",
+]
+quips = [
+    "The detective is on the case!",
+    "Looks like this file has a story.",
+    "I'll keep watching.",
+    "Studying before the exam. Very responsible.",
+]
+
+[actions.search]
+lines = [
+    "{who} is digging through the code",
+    "{who} started a manhunt in the codebase",
+    "{who} is searching every corner of the project",
+]
+quips = [
+    "Whoever hid the clue, confess now!",
+    "The search party is in position.",
+    "I'll report anything suspicious.",
+]
+
+[actions.edit]
+lines = [
+    "{who} started editing {file}",
+    "{who} rolled up its sleeves on {file}",
+    "{who} is performing surgery on {file}",
+]
+quips = [
+    "I'm guarding the crime scene.",
+    "Sleeves rolled up, let's see!",
+    "Those keystrokes sound very confident.",
+    "Hopefully it's fixing the right spot.",
+]
+
+[actions.shell]
+lines = [
+    "{who} just ran a command",
+    "{who} is typing in the terminal",
+    "{who} just put the machine to work",
+]
+quips = [
+    "The server room is rattling again!",
+    "The machine works, I witness.",
+    "No idea what that command does, but it sounds dangerous.",
+]
+
+[actions.test]
+lines = [
+    "{who} started running the tests",
+    "{who} just handed the tests in for grading",
+    "{who} hit the big test button",
+]
+quips = [
+    "Everybody hold your breath!",
+    "Exam time!",
+    "Don't pop the champagne yet.",
+]
+
+[actions.test_ok]
+lines = [
+    "The tests finished without errors",
+    "{who} ran the tests and nothing broke",
+    "The tests just passed",
+]
+quips = [
+    "Let me relax my tail!",
+    "Phew, I can breathe again.",
+    "A small round of applause, please!",
+]
+
+[actions.test_error]
+lines = [
+    "The tests just reported an error",
+    "{who} tripped on the tests",
+    "{who}'s tests just turned red",
+]
+quips = [
+    "Hold the party, something's up!",
+    "The tests are not cooperating.",
+    "I smell something burning.",
+]
+
+[actions.error]
+lines = [
+    "One of {who}'s actions just failed",
+    "{who} just hit an error",
+    "{who} tripped over a rock",
+]
+quips = [
+    "A stumble, reporting it!",
+    "Let's see how it gets out of this one.",
+    "Writing it down in my gossip book.",
+]
+
+[actions.web]
+lines = [
+    "{who} just went online to look something up",
+    "{who} is browsing for documentation",
+    "{who} just visited a web page",
+]
+quips = [
+    "Hopefully studying, not doom scrolling.",
+    "Knowledge from all over the world, incoming.",
+]
+
+[actions.spawn]
+lines = [
+    "{who} just sent a sidekick off to work",
+    "{who} just delegated a task to a helper",
+]
+quips = [
+    "Must be nice being the boss.",
+    "Knowing how to delegate is leadership.",
+]
+
+[actions.done]
+lines = [
+    "{who} just finished this turn",
+    "{who} wrapped up its answer",
+    "{who} just handed in its work",
+]
+quips = [
+    "Gecko is taking a breather!",
+    "Mic down for this round.",
+    "Your move, boss.",
+]
+
+[story]
+reads = [
+    "{who} has read {n} times, most recently {file}",
+    "{who} went through {n} reads, the latest is {file}",
+]
+reads_then = [
+    "After {n} reads",
+    "With {n} reads under its belt",
+]
+error_repeat = [
+    "That kind of error has happened {n} times in a row",
+    "That's error number {n} of this kind",
+]
+test_fail_streak = [
+    "The tests have failed {n} times in a row",
+    "Test failure number {n}",
+]
+test_ok_after_fail = [
+    "After {n} failures, the tests finally pass",
+    "{n} failed attempts, and now the tests are green",
+]
