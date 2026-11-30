@@ -448,9 +448,11 @@ unsafe extern "system" fn window_proc(
 fn status_text(ui: &Ui, status: &Status) -> String {
     match status {
         Status::Preparing => ui.status_preparing.clone(),
+        Status::Downloading(percent) => ui.status_downloading.replace("{n}", &percent.to_string()),
         Status::Loading => ui.status_loading.clone(),
         Status::Ready(name) => ui.status_ready.replace("{name}", name),
         Status::Sleeping(name) => ui.status_sleeping.replace("{name}", name),
+        Status::Unsupported(name) => ui.status_unsupported.replace("{name}", name),
         Status::Failed(reason) => ui.status_failed.replace("{reason}", reason),
     }
 }

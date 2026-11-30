@@ -17,16 +17,28 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      # sherpa-onnx-sys downloads its native libraries into target/sherpa-onnx-prebuilt,
-      # which rust-cache does not keep; cache it separately, and rebuild the crate
-      # (so it downloads again) whenever the folder is missing.
+      # sherpa-onnx-sys downloads its native libraries into target/, which rust-cache does
+      # not keep. Fetch them once into their own cached folder and point the crate at it.
+      # Keep the version in step with sherpa-onnx in Cargo.lock.
       - uses: actions/cache@v5
+        id: sherpa
         with:
-          path: target/sherpa-onnx-prebuilt
-          key: sherpa-onnx-prebuilt-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - name: Refetch sherpa-onnx libraries if missing
+          path: .sherpa-onnx
+          key: sherpa-onnx-v2.0.3-win-x64-static-MT
+      - name: Download sherpa-onnx libraries
+        if: steps.sherpa.outputs.cache-hit != 'true'
         shell: pwsh
-        run: if (-not (Test-Path target/sherpa-onnx-prebuilt)) { cargo clean -p sherpa-onnx-sys }
+        run: |
+          New-Item -ItemType Directory -Force .sherpa-onnx | Out-Null
+          $name = "sherpa-onnx-v2.0.3-win-x64-static-MT-Release-lib"
+          Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/$name.tar.bz2" -OutFile ".sherpa-onnx/$name.tar.bz2"
+          tar -xjf ".sherpa-onnx/$name.tar.bz2" -C .sherpa-onnx
+          Remove-Item ".sherpa-onnx/$name.tar.bz2"
+      - name: Point sherpa-onnx-sys at them
+        shell: pwsh
+        run: |
+          $lib = Resolve-Path ".sherpa-onnx/sherpa-onnx-v2.0.3-win-x64-static-MT-Release-lib/lib"
+          "SHERPA_ONNX_LIB_DIR=$lib" | Out-File -Append $env:GITHUB_ENV
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test

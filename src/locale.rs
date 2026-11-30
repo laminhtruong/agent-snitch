@@ -57,9 +57,11 @@ pub struct Ui {
     pub reload: String,
     pub quit: String,
     pub status_preparing: String,
+    pub status_downloading: String,
     pub status_loading: String,
     pub status_ready: String,
     pub status_sleeping: String,
+    pub status_unsupported: String,
     pub status_failed: String,
 }
 
