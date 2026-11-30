@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "A gecko that watches your AI agents work and gossips about it out loud."
 repository = "https://github.com/laminhtruong/agent-snitch"
+license = "MIT"
+readme = "README.md"
+keywords = ["claude-code", "ai-agent", "text-to-speech", "desktop-pet", "overlay"]
+categories = ["command-line-utilities", "multimedia::audio"]
 publish = false
 
 [dependencies]
