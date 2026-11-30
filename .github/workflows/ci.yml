@@ -17,6 +17,16 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # sherpa-onnx-sys downloads its native libraries into target/sherpa-onnx-prebuilt,
+      # which rust-cache does not keep; cache it separately, and rebuild the crate
+      # (so it downloads again) whenever the folder is missing.
+      - uses: actions/cache@v4
+        with:
+          path: target/sherpa-onnx-prebuilt
+          key: sherpa-onnx-prebuilt-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Refetch sherpa-onnx libraries if missing
+        shell: pwsh
+        run: if (-not (Test-Path target/sherpa-onnx-prebuilt)) { cargo clean -p sherpa-onnx-sys }
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
