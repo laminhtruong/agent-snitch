@@ -85,6 +85,29 @@ demo = [
     "Testing, testing. You keep working, boss, I'll keep an eye on Claude.",
 ]
 
+# Said by the sidekick, in its own voice, when its subagents are done: happy, or now
+# and then grumbling (more often when it has had many jobs lately). {me} is the main
+# character; {n}, if used, is how many jobs it got in the last ten minutes.
+sidekick_done = [
+    "Job done, boss! I'm heading back.",
+    "All finished! {me}, tell the boss I was great.",
+    "Mission complete. See you next time!",
+    "Done and dusted. Bye bye!",
+]
+sidekick_tired = [
+    "Done. Again. My feet hurt, boss.",
+    "Finished! Does Claude know I'm not a robot?",
+    "Done, but I want a raise.",
+    "Another one done. Nobody ever says thank you.",
+    "Done. Why is it always me?",
+]
+sidekick_exhausted = [
+    "I quit! Just kidding. Call me again. But not now.",
+    "Done. I need a nap. And a snack. And a union.",
+    "Don't call me for five whole minutes. Please.",
+    "{me}, tell Claude I'm out of order!",
+]
+
 [actions.read]
 lines = [
     "{who} just read {file}",

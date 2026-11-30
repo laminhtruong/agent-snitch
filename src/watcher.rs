@@ -10,6 +10,11 @@ use std::time::{Duration, SystemTime};
 
 use crate::transcript::{Activity, Category, Transcript};
 
+/// A subagent whose transcript is quiet this long has probably finished.
+const SUBAGENT_QUIET: Duration = Duration::from_secs(15);
+/// A session silent this long no longer counts its unanswered subagents as working.
+const SESSION_GONE: Duration = Duration::from_secs(15 * 60);
+
 pub struct Watcher {
     roots: Vec<PathBuf>,
     started: SystemTime,
@@ -22,6 +27,8 @@ struct Followed {
     session: String,
     /// When the file last grew.
     grew: SystemTime,
+    /// A subagent's own transcript.
+    sub: bool,
 }
 
 /// What a session's transcripts show about it.
@@ -66,6 +73,25 @@ impl Watcher {
                 live.command_running |= f.transcript.command_running();
                 Some(live)
             })
+    }
+
+    /// Whether a subagent is at work: one was started and has not returned (in a session
+    /// that is still writing), or a subagent's transcript grew lately or runs a command.
+    pub fn subagents_busy(&self, now: SystemTime) -> bool {
+        let within = |time: SystemTime, limit: Duration| {
+            now.duration_since(time).unwrap_or_default() <= limit
+        };
+        self.transcripts.values().any(|f| {
+            if f.sub {
+                within(f.grew, SUBAGENT_QUIET)
+                    || (f.transcript.command_running() && within(f.grew, SESSION_GONE))
+            } else {
+                f.transcript.agent_running()
+                    && self
+                        .liveliness(&f.session)
+                        .is_some_and(|live| within(live.last_write, SESSION_GONE))
+            }
+        })
     }
 
     pub fn poll(&mut self) -> Vec<(Category, Activity)> {
@@ -138,17 +164,14 @@ impl Followed {
             transcript,
             session: session_of(path),
             grew,
+            sub: in_subagents(path),
         }
     }
 }
 
 /// `<project>/<session>.jsonl` → session; `<project>/<session>/subagents/<agent>.jsonl` → session.
 fn session_of(path: &Path) -> String {
-    let in_subagents = path
-        .parent()
-        .and_then(Path::file_name)
-        .is_some_and(|name| name == "subagents");
-    let named = if in_subagents {
+    let named = if in_subagents(path) {
         path.parent()
             .and_then(Path::parent)
             .and_then(Path::file_name)
@@ -158,6 +181,12 @@ fn session_of(path: &Path) -> String {
     named
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+fn in_subagents(path: &Path) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == "subagents")
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -234,6 +263,11 @@ mod tests {
         assert!(watcher.liveliness("session").is_some());
         assert!(watcher.liveliness("fresh").is_some());
         assert!(watcher.liveliness("nobody").is_none());
+
+        // The subagent just wrote, so it counts as busy until it has been quiet a while.
+        let now = SystemTime::now();
+        assert!(watcher.subagents_busy(now));
+        assert!(!watcher.subagents_busy(now + Duration::from_secs(60)));
         std::fs::remove_dir_all(root).ok();
     }
 }

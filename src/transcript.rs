@@ -139,6 +139,8 @@ pub struct Transcript {
     tools: Recent<String, Action>,
     /// Shell commands started and not finished yet.
     running: HashMap<String, ()>,
+    /// Subagents started and not finished yet.
+    agents: HashMap<String, ()>,
 }
 
 impl Transcript {
@@ -149,6 +151,7 @@ impl Transcript {
             seen: Recent::default(),
             tools: Recent::default(),
             running: HashMap::new(),
+            agents: HashMap::new(),
         }
     }
 
@@ -176,6 +179,11 @@ impl Transcript {
     /// A shell command was started and its result has not been written yet.
     pub fn command_running(&self) -> bool {
         !self.running.is_empty()
+    }
+
+    /// A subagent was started and has not returned yet.
+    pub fn agent_running(&self) -> bool {
+        !self.agents.is_empty()
     }
 
     /// Read newly completed lines and return events not reported before.
@@ -226,7 +234,7 @@ impl Transcript {
 }
 
 impl Transcript {
-    /// Track shell commands that have started but not finished.
+    /// Track shell commands and subagents that have started but not finished.
     fn follow_commands(&mut self, record: &Value) {
         let Some(content) = record.pointer("/message/content").and_then(Value::as_array) else {
             return;
@@ -234,21 +242,22 @@ impl Transcript {
         for block in content {
             let id = |key| block.get(key).and_then(Value::as_str).map(str::to_owned);
             match block.get("type").and_then(Value::as_str) {
-                Some("tool_use")
-                    if matches!(
-                        block.get("name").and_then(Value::as_str),
-                        Some("Bash" | "PowerShell")
-                    ) =>
-                {
+                Some("tool_use") => {
+                    let open = match block.get("name").and_then(Value::as_str) {
+                        Some("Bash" | "PowerShell") => &mut self.running,
+                        Some("Agent" | "Task") => &mut self.agents,
+                        _ => continue,
+                    };
                     if let Some(id) = id("id")
-                        && self.running.len() < 64
+                        && open.len() < 64
                     {
-                        self.running.insert(id, ());
+                        open.insert(id, ());
                     }
                 }
                 Some("tool_result") => {
                     if let Some(id) = id("tool_use_id") {
                         self.running.remove(&id);
+                        self.agents.remove(&id);
                     }
                 }
                 _ => {}
@@ -577,6 +586,23 @@ mod tests {
             ]
         );
         assert!(events[0].1.sub);
+    }
+
+    #[test]
+    fn follows_running_commands_and_subagents() {
+        let mut stream = Cursor::new(tool("a", "Agent", json!({})));
+        stream
+            .get_mut()
+            .extend(tool("b", "Bash", json!({"command": "ls"})));
+        let mut transcript = Transcript::from_start();
+        transcript.read(&mut stream).unwrap();
+        assert!(transcript.agent_running() && transcript.command_running());
+        stream.get_mut().extend(result("b", None));
+        transcript.read(&mut stream).unwrap();
+        assert!(transcript.agent_running() && !transcript.command_running());
+        stream.get_mut().extend(result("a", None));
+        transcript.read(&mut stream).unwrap();
+        assert!(!transcript.agent_running());
     }
 
     #[test]

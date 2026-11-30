@@ -53,6 +53,22 @@ pub struct Spec {
     /// test_error, error, web, spawn, done, poke, drag, drop, wake, waiting (the agent needs you), stuck.
     #[serde(default)]
     pub reactions: HashMap<String, String>,
+    /// How the character would like to sound. The settings window's choices win.
+    #[serde(default)]
+    pub voice: Voice,
+    /// Id of the character that appears beside this one while a subagent works.
+    #[serde(default)]
+    pub sidekick: Option<String>,
+}
+
+/// A character's suggested voice. `speaker` is used with the voices that number their
+/// speakers 0 to 9 (Supertonic and babble); `speed` and `pitch` with any voice.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Voice {
+    pub speaker: Option<i32>,
+    pub speed: Option<f32>,
+    pub pitch: Option<f32>,
 }
 
 fn default_height() -> f32 {

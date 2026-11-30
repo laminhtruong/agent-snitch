@@ -13,6 +13,7 @@ mod overlay;
 mod sessions;
 #[cfg(windows)]
 mod settings;
+mod sidekick;
 mod transcript;
 mod vietnamese;
 mod voice;
@@ -48,8 +49,13 @@ pub struct App {
     pub revoice: AtomicBool,
     /// The character was changed from the menu, or the characters were reloaded.
     pub recharacter: AtomicBool,
-    /// Events for the character to react to, drained by the window each frame.
-    pub reactions: Mutex<Vec<String>>,
+    /// Events to react to, drained by the window each frame; `true` marks a subagent's,
+    /// for the sidekick.
+    pub reactions: Mutex<Vec<(String, bool)>>,
+    /// A subagent is at work or the sidekick is reporting back, so it is on screen.
+    pub sidekick: AtomicBool,
+    /// The line being spoken is the sidekick's, so its mouth moves instead.
+    pub sidekick_talking: AtomicBool,
 }
 
 pub struct Inner {
@@ -82,11 +88,56 @@ impl Inner {
             .expect("built-in characters are always present")
     }
 
+    /// The character that keeps the chosen one company while a subagent works: the one
+    /// its `sidekick` names, otherwise the next one in the list.
+    pub fn sidekick(&self) -> &Entry {
+        let main = self.character();
+        let others = || self.characters.iter().filter(|e| e.id != main.id);
+        main.spec
+            .sidekick
+            .as_ref()
+            .and_then(|id| others().find(|e| e.id == *id))
+            .or_else(|| others().find(|e| e.id > main.id))
+            .or_else(|| others().next())
+            .unwrap_or(main)
+    }
+
     /// The voice for the current language, and the language code to give it.
     pub fn voice_settings(&self) -> (config::VoiceConfig, String) {
+        self.voice_of(self.character(), false)
+    }
+
+    /// The sidekick's voice: the same model, with its own speaker, speed and pitch.
+    pub fn sidekick_voice(&self) -> (config::VoiceConfig, String) {
+        self.voice_of(self.sidekick(), true)
+    }
+
+    /// The character's own voice sits between config.toml and the settings window, or
+    /// above the settings window when `own_wins` (the sidekick must sound different).
+    fn voice_of(&self, entry: &Entry, own_wins: bool) -> (config::VoiceConfig, String) {
         let locale = self.locale();
         let voice = self.config.voice_for(&locale.code).clone();
         let mut voice = self.state.apply_voice(voice);
+        let suggested = &entry.spec.voice;
+        let chosen = &self.state.voice;
+        let numbered = voice::uses_supertonic(&voice, &locale.meta.voice_lang)
+            || voice.model.as_ref().is_some_and(|m| m.kind == "babble");
+        if (own_wins || chosen.speaker.is_none())
+            && numbered
+            && let Some(speaker) = suggested.speaker
+        {
+            voice.speaker = speaker.clamp(0, 9);
+        }
+        if (own_wins || chosen.speed.is_none())
+            && let Some(speed) = suggested.speed
+        {
+            voice.speed = speed;
+        }
+        if (own_wins || chosen.pitch.is_none())
+            && let Some(pitch) = suggested.pitch
+        {
+            voice.pitch = pitch;
+        }
         if voice::uses_supertonic(&voice, &locale.meta.voice_lang) {
             voice.speed *= locale.meta.voice_speed;
         }
@@ -177,8 +228,8 @@ impl App {
         });
     }
 
-    fn react(&self, event: &str) {
-        self.reactions.lock().unwrap().push(event.to_owned());
+    fn react(&self, event: &str, sub: bool) {
+        self.reactions.lock().unwrap().push((event.to_owned(), sub));
     }
 
     pub fn save_position(&self, x: i32, y: i32) {
@@ -210,12 +261,25 @@ fn load_files(data_dir: &std::path::Path) -> Files {
     }
 }
 
+/// The sidekick's report when its subagents are done.
+struct Farewell {
+    line: String,
+    /// Grumbling, so it pulls a face while it talks.
+    grumpy: bool,
+    /// When the subagents finished; a report that waits too long is dropped.
+    due: f64,
+    /// Handed to the voice already.
+    said: bool,
+}
+
 /// Background loop: read new transcript events, pick what to say, hand it to the voice.
 fn brain(app: Arc<App>) {
     let dirs = config::claude_dirs(&app.inner.lock().unwrap().config.claude_dirs);
     let mut watcher = Watcher::new(dirs.iter().map(|d| d.join("projects")).collect());
     let mut monitor = Monitor::new(dirs.iter().map(|d| d.join("sessions")).collect());
     let mut commentator = Commentator::new(app.inner.lock().unwrap().locale());
+    let mut shift = sidekick::Shift::default();
+    let mut farewell: Option<Farewell> = None;
     let started = Instant::now();
     while !app.quit.load(Ordering::SeqCst) {
         let reload = app.reload.swap(false, Ordering::SeqCst);
@@ -246,9 +310,42 @@ fn brain(app: Arc<App>) {
                 .into_iter()
                 .map(|activity| (Category::Attention, activity)),
         );
+        let busy = watcher.subagents_busy(std::time::SystemTime::now());
+        for (_, activity) in &events {
+            shift.observe(activity, now);
+        }
         let mut inner = app.inner.lock().unwrap();
+        if busy {
+            // Back to work before it got to say goodbye: no report then.
+            if farewell.as_ref().is_some_and(|f| !f.said) {
+                farewell = None;
+            }
+        }
+        if let Some(report) = shift.update(busy, now, fastrand::f32())
+            && inner.announcer.enabled.contains(&Category::Done)
+        {
+            farewell = Some(Farewell {
+                line: commentator.sidekick_report(report),
+                grumpy: report.mood != sidekick::Mood::Happy,
+                due: now,
+                said: false,
+            });
+        }
+        // A report that never got its turn is dropped; a spoken one ends with its line.
+        if farewell.as_ref().is_some_and(|f| {
+            if f.said {
+                app.voice.is_idle()
+            } else {
+                now - f.due > 20.0
+            }
+        }) {
+            farewell = None;
+            app.sidekick_talking.store(false, Ordering::SeqCst);
+        }
+        app.sidekick
+            .store(busy || farewell.is_some(), Ordering::SeqCst);
         for (category, activity) in events {
-            app.react(commentary::reaction_key(activity.action));
+            app.react(commentary::reaction_key(activity.action), activity.sub);
             commentator.observe(category, &activity);
             inner.announcer.accept(category, activity, now);
         }
@@ -256,12 +353,30 @@ fn brain(app: Arc<App>) {
             app.voice.stop();
             inner.active = None;
             app.voice.say(commentator.demo());
+        } else if app.voice.is_idle()
+            && let Some(farewell) = farewell.as_mut()
+            && !farewell.said
+        {
+            // The sidekick speaks in its own voice, then hands it back.
+            farewell.said = true;
+            inner.active = Some(Category::Done);
+            app.sidekick_talking.store(true, Ordering::SeqCst);
+            app.react(if farewell.grumpy { "error" } else { "spawn" }, true);
+            eprintln!("[sidekick] {}", farewell.line);
+            let (voice, language) = inner.sidekick_voice();
+            app.voice.configure(voice, language);
+            app.voice.say(farewell.line.clone());
+            let (voice, language) = inner.voice_settings();
+            app.voice.configure(voice, language);
         } else if app.voice.is_idle() {
             inner.active = None;
             if let Some((category, batch)) = inner.announcer.next_report(now) {
                 inner.active = Some(category);
                 // React again as the line starts, so the face matches what is said.
-                app.react(commentary::reaction_key(batch.latest.action));
+                app.react(
+                    commentary::reaction_key(batch.latest.action),
+                    batch.latest.sub,
+                );
                 let line = commentator.describe(category, &batch);
                 // Visible when stderr is redirected, e.g. `agent-snitch 2> gecko.log`.
                 eprintln!("[{}] {line}", category.key());
@@ -415,6 +530,8 @@ fn main() {
         revoice: AtomicBool::new(false),
         recharacter: AtomicBool::new(false),
         reactions: Mutex::new(Vec::new()),
+        sidekick: AtomicBool::new(false),
+        sidekick_talking: AtomicBool::new(false),
     });
     let worker = {
         let app = app.clone();
@@ -435,6 +552,45 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inner(character: &str) -> Inner {
+        Inner {
+            announcer: Announcer::new(60.0),
+            active: None,
+            state: State {
+                character: character.into(),
+                language: "en".into(),
+                ..State::default()
+            },
+            config: Config::default(),
+            locales: Locales::load(None),
+            characters: character::list(None).0,
+            problem: None,
+        }
+    }
+
+    #[test]
+    fn characters_bring_their_voice_but_the_settings_window_wins() {
+        let mut parrot = inner("parrot");
+        let (voice, _) = parrot.voice_settings();
+        assert_eq!((voice.speaker, voice.pitch), (3, 1.35));
+        parrot.state.voice.pitch = Some(1.0);
+        assert_eq!(parrot.voice_settings().0.pitch, 1.0);
+        assert_eq!(parrot.voice_settings().0.speaker, 3);
+    }
+
+    #[test]
+    fn sidekick_is_named_or_another_character() {
+        assert_eq!(inner("gecko").sidekick().id, "parrot");
+        let mut lonely = inner("gecko");
+        lonely.characters.retain(|e| e.id == "gecko");
+        assert_eq!(lonely.sidekick().id, "gecko");
+        lonely.characters = character::list(None).0;
+        for entry in &mut lonely.characters {
+            entry.spec.sidekick = None;
+        }
+        assert_ne!(lonely.sidekick().id, "gecko");
+    }
 
     #[test]
     fn new_kinds_start_on_but_old_choices_stay() {

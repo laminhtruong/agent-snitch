@@ -26,9 +26,10 @@ Rust rewrite done; the Python prototype was removed (it remains in git history).
 | Voice | Supertonic 3 (31 languages), or Piper vais1000 for Vietnamese, auto-downloaded with SHA-256 check; pitched up into a cartoon voice (`pitch`, pace kept); Vietnamese text turned into phonemes for Piper voices; custom VITS/Piper, Matcha, Kokoro, Kitten or Supertonic models, global or per language; model-free babble for any language; unloads after 5 idle minutes |
 | Settings | Settings window (double-click or menu): language, character, what to speak about, voice model, speaker, speed, pitch, adding a model of your own |
 | Overlay | Win32 layered window with per-pixel alpha, per-monitor DPI (crisp at any scaling), drag, poke, localised right-click menu, single instance, position remembered |
-| Characters | Layered SVG/PNG parts + `character.toml`; Gecko, Parrot, Cat, Penguin and Capybara built in, user folders add or replace; character menu; `--sheet` preview |
+| Characters | Layered SVG/PNG parts + `character.toml`; Gecko, Parrot, Cat, Penguin and Capybara built in, user folders add or replace; character menu; `--sheet` preview; each suggests a voice (speaker, speed, pitch) under the settings window's choices |
+| Sidekick | While a subagent works (an `Agent` call without its result, or a subagent transcript that wrote in the last 15 s or runs a command), a 60% size second character stands beside the main one in a click-through window, reacts to the subagent's actions; when they are done it reports back in its own voice (with the *Turn finished* switch on), grumbling at random, more often after many jobs in ten minutes, then leaves |
 | Animation | Random blinks, eyes follow the mouse then glance around, lip-sync from the voice's loudness envelope, per-event expressions with priority and motion (hop, jolt, shake, wiggle, dangle…), falls asleep when idle; 30 fps while moving, 10 fps while breathing |
-| Tests | 43 unit tests (`cargo test`) |
+| Tests | 49 unit tests (`cargo test`) |
 | Release | v0.1.0 published; pushing a `v*` tag builds, checks the version and attaches the exe and its SHA-256 to a draft release |
 
 ### Measurements (24-thread desktop, Windows 11)
@@ -62,14 +63,12 @@ was chosen for a small single binary, low idle memory and direct Win32 access.
    A babble toggle in the menu.
 3. **Session recap** when a turn ends: files changed, errors, tokens; a context-left warning
    before compaction.
-4. **Character voices**: let a character suggest a speaker and speed.
-5. **Subagents on screen**: a small sidekick character appears while a subagent works.
-6. **More agents** with JSONL transcripts: Codex CLI (`~/.codex/sessions`), Gemini CLI.
+4. **More agents** with JSONL transcripts: Codex CLI (`~/.codex/sessions`), Gemini CLI.
    Introduce a `Source` trait when the second one lands.
-7. **Claude Code hooks** as an optional, documented event channel.
-8. **Personalities**: alternative line sets per locale (polite, savage, pirate…).
-9. **macOS** (the core is platform-neutral; overlay and audio output need a port).
-10. Cursor/Windsurf (state lives in SQLite; harder).
+5. **Claude Code hooks** as an optional, documented event channel.
+6. **Personalities**: alternative line sets per locale (polite, savage, pirate…).
+7. **macOS** (the core is platform-neutral; overlay and audio output need a port).
+8. Cursor/Windsurf (state lives in SQLite; harder).
 
 ## Decisions
 

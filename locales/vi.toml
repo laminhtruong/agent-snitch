@@ -93,6 +93,29 @@ demo = [
     "Em là {me}, chuyên hóng chuyện. Có gì là em kể liền.",
 ]
 
+# Đàn em tự nói bằng giọng của nó khi làm xong việc: vui vẻ, hoặc thỉnh thoảng càm ràm
+# (bị giao nhiều việc thì càm ràm nhiều hơn). {me} là nhân vật chính; {n}, nếu dùng, là
+# số việc nó bị giao trong mười phút qua.
+sidekick_done = [
+    "Xong rồi nha sếp! Em về đây.",
+    "Báo cáo sếp, việc xong rồi. Em rút nha!",
+    "Em làm xong rồi đó, {me} nhớ khen em nha.",
+    "Xong việc! Hẹn gặp lại nha.",
+]
+sidekick_tired = [
+    "Xong rồi đó. Mà em mỏi chân lắm nha sếp.",
+    "Xong! Nó sai em hoài vậy trời.",
+    "Xong rồi, nhưng em đòi tăng lương nha.",
+    "Lại xong một việc. Em làm mà không ai khen hết trơn.",
+    "Xong. Sao việc gì cũng tới tay em hết vậy?",
+]
+sidekick_exhausted = [
+    "Em nghỉ việc! Giỡn thôi, có gì kêu em. Mà khoan hẵng kêu.",
+    "Cho em ngủ một giấc đi sếp. Em xỉu tới nơi rồi.",
+    "Xong. Năm phút tới đừng ai kêu em nha. Năn nỉ đó.",
+    "{me} ơi, nói giùm em là em hết pin rồi!",
+]
+
 [actions.read]
 lines = [
     "{who} đang đọc {file}",

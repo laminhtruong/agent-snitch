@@ -3,6 +3,13 @@
 
 name = { en = "Capybara", vi = "Chuột Lang Nước" }
 height = 150
+sidekick = "gecko"   # shows up while a subagent works
+
+# Suggested voice; the settings window's choices win. speaker: Supertonic and babble (0-9).
+[voice]
+speaker = 0
+speed = 1.05
+pitch = 0.92
 
 [pupils]
 center = [175, 190]

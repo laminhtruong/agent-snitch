@@ -26,8 +26,11 @@ about it out loud, so you can look away from the terminal.
 - **Alive.** Gecko blinks, follows your mouse with its eyes, moves its mouth with the
   voice, and pulls a face at what the agent does: wide-eyed when tests fail, star-eyed
   when they pass, dizzy when you drag it around.
-- **Bring your own character.** Gecko, Parrot, Cat, Penguin and Capybara are built in; drop in a folder of
-  layered art (SVG or PNG) to add your own.
+- **A sidekick for subagents.** While a subagent works, a smaller friend stands beside
+  Gecko and reacts to what the subagent does. When the work is done it reports back in
+  its own voice, now and then grumbling about being overworked, then leaves.
+- **Bring your own character.** Gecko, Parrot, Cat, Penguin and Capybara are built in,
+  each with its own voice; drop in a folder of layered art (SVG or PNG) to add your own.
 - **Bring your own voice.** Any sherpa-onnx TTS model (VITS/Piper, Matcha, Kokoro,
   Kitten, Supertonic), globally or per language, or cartoon *babble* that needs no
   download and speaks every language.
@@ -155,7 +158,7 @@ the same canvas as `body` (same SVG viewBox or PNG size), so parts line up witho
 coordinates:
 
 ```
-%APPDATA%\AgentSnitch\characters\<id>  character.toml        name, size, expressions, which event shows which expression
+%APPDATA%\AgentSnitch\characters\<id>  character.toml        name, size, voice, sidekick, expressions, which event shows which expression
   body.svg | body.png   everything that does not move, face left blank
   eyes/<state>          open, half, closed, happy, wide, star, dizzy, ...
   pupils                optional; moved to follow the mouse
@@ -167,7 +170,23 @@ coordinates:
 Copy [`characters/gecko`](characters/gecko) as a starting point; its `character.toml`
 lists every setting. A folder with the id of a built-in character replaces it. Missing
 mouth or eye shapes fall back to the nearest one, so four or five parts are enough to
-start. To check your art, render every expression into one picture:
+start.
+
+A character can suggest how it sounds and who keeps it company:
+
+```toml
+sidekick = "parrot"   # the character shown beside it while a subagent works
+
+[voice]
+speaker = 3     # Supertonic and babble speakers, 0 to 9
+speed = 1.4
+pitch = 1.35
+```
+
+Speaker, speed and pitch picked in the settings window win over the character's; *Reset
+voice* there hands them back.
+
+To check your art, render every expression into one picture:
 
 ```sh
 agent-snitch --sheet path\to\my-character sheet.png 1.5
@@ -197,7 +216,7 @@ eyes and mouths are hand-written SVG so they line up exactly and can move.
 | [`src/voice.rs`](src/voice.rs) | Downloads, loads, unloads and plays the voice; babble and the chime |
 | [`src/character.rs`](src/character.rs) | Loads characters, rasterises their parts (resvg), draws a pose |
 | [`src/animator.rs`](src/animator.rs) | Blinks, glances, lip-sync, reactions, squash and stretch |
-| [`src/overlay.rs`](src/overlay.rs) | The on-screen character (Win32 layered window, per-monitor DPI) and its menu |
+| [`src/overlay.rs`](src/overlay.rs) | The on-screen character and its sidekick (Win32 layered windows, per-monitor DPI) and the menu |
 | [`src/settings.rs`](src/settings.rs) | The settings window (Win32 controls) |
 | [`src/config.rs`](src/config.rs) | `config.toml` and remembered state |
 

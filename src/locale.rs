@@ -91,6 +91,11 @@ pub struct Ui {
 pub struct Talk {
     pub openers: Vec<String>,
     pub demo: Vec<String>,
+    /// The sidekick reporting back when its subagents are done: in a good mood, after
+    /// several jobs in a short while, and after too many. `{n}` is the number of jobs.
+    pub sidekick_done: Vec<String>,
+    pub sidekick_tired: Vec<String>,
+    pub sidekick_exhausted: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

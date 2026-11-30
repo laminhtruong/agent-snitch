@@ -3,6 +3,11 @@
 
 name = { en = "Gecko", vi = "Tắc Kè" }
 height = 150
+sidekick = "parrot"   # shows up while a subagent works
+
+# Suggested voice; the settings window's choices win. speaker: Supertonic and babble (0-9).
+[voice]
+speaker = 1
 
 [pupils]
 center = [199, 148]

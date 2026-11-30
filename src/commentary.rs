@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::announcer::Batch;
 use crate::locale::Locale;
+use crate::sidekick::{Mood, Report};
 use crate::transcript::{Action, Activity, Category};
 
 pub fn action_key(action: Action) -> &'static str {
@@ -91,6 +92,18 @@ impl Commentator {
 
     pub fn demo(&mut self) -> String {
         pick(&mut self.previous, "demo", &self.locale.talk.demo)
+    }
+
+    /// What the sidekick says when its subagents are done.
+    pub fn sidekick_report(&mut self, report: Report) -> String {
+        let talk = &self.locale.talk;
+        let (name, lines) = match report.mood {
+            Mood::Happy => ("sidekick_done", &talk.sidekick_done),
+            Mood::Tired => ("sidekick_tired", &talk.sidekick_tired),
+            Mood::Exhausted => ("sidekick_exhausted", &talk.sidekick_exhausted),
+        };
+        let number = spoken_number(report.jobs, &self.locale.meta.numbers);
+        pick(&mut self.previous, name, lines).replace("{n}", &number)
     }
 
     pub fn describe(&mut self, category: Category, batch: &Batch) -> String {
@@ -327,6 +340,24 @@ mod tests {
         };
         let text = commentator.describe(Category::Progress, &batch(&[web]));
         assert!(text.contains("Đàn em của nó"), "{text}");
+    }
+
+    #[test]
+    fn the_sidekick_reports_in_its_mood() {
+        let mut commentator = Commentator::new(locale("vi"));
+        let tired = commentator.sidekick_report(Report {
+            mood: Mood::Exhausted,
+            jobs: 7,
+        });
+        assert!(
+            Locales::load(None)
+                .choose("vi")
+                .talk
+                .sidekick_exhausted
+                .iter()
+                .any(|line| tired == line.replace("{n}", "bảy")),
+            "{tired}"
+        );
     }
 
     #[test]
