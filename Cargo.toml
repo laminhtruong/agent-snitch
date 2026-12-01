@@ -1,6 +1,6 @@
 [package]
 name = "agent-snitch"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "A gecko that watches your AI agents work and gossips about it out loud."
 repository = "https://github.com/laminhtruong/agent-snitch"
