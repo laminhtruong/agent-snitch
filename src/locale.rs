@@ -220,10 +220,7 @@ impl Locale {
             &self.story.test_ok_after_fail,
         ];
         lists.iter().all(|list| !list.is_empty())
-            && self
-                .actions
-                .values()
-                .all(|a| !a.lines.is_empty())
+            && self.actions.values().all(|a| !a.lines.is_empty())
     }
 }
 

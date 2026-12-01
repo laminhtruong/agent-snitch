@@ -322,10 +322,8 @@ mod tests {
     #[test]
     fn english_reports_plainly_without_opener_or_quip() {
         let mut commentator = Commentator::new(locale("en"));
-        let text = commentator.describe(
-            Category::Progress,
-            &batch(&[Activity::new(Action::TestOk)]),
-        );
+        let text =
+            commentator.describe(Category::Progress, &batch(&[Activity::new(Action::TestOk)]));
         assert!(
             ["The tests passed.", "All tests passed."].contains(&text.as_str()),
             "{text}"
