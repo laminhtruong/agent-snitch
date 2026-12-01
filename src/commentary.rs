@@ -185,9 +185,14 @@ impl Commentator {
                 .replace("{file}", &file)
                 .replace("{where}", &place),
         );
+        // Openers and quips are optional: a locale with empty lists reports plainly.
         let opener = say("openers", &locale.talk.openers, 0);
         let quip = say(&format!("{key}.quips"), &entry.quips, 0);
-        format!("{opener} {sentence}. {quip}")
+        [opener, format!("{sentence}."), quip]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -310,6 +315,19 @@ mod tests {
         );
         assert!(
             text.contains(" 3 ") && text.contains("main dot rs"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn english_reports_plainly_without_opener_or_quip() {
+        let mut commentator = Commentator::new(locale("en"));
+        let text = commentator.describe(
+            Category::Progress,
+            &batch(&[Activity::new(Action::TestOk)]),
+        );
+        assert!(
+            ["The tests passed.", "All tests passed."].contains(&text.as_str()),
             "{text}"
         );
     }

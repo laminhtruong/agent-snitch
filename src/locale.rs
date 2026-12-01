@@ -210,8 +210,8 @@ impl Locale {
     }
 
     fn is_complete(&self) -> bool {
+        // Openers and quips may be empty (a plain, matter-of-fact locale); lines may not.
         let lists = [
-            &self.talk.openers,
             &self.talk.demo,
             &self.story.reads,
             &self.story.reads_then,
@@ -223,7 +223,7 @@ impl Locale {
             && self
                 .actions
                 .values()
-                .all(|a| !a.lines.is_empty() && !a.quips.is_empty())
+                .all(|a| !a.lines.is_empty())
     }
 }
 

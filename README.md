@@ -8,11 +8,14 @@
 A little gecko that sits on your screen, watches your AI coding agent work, and gossips
 about it out loud, so you can look away from the terminal.
 
-> *"Psst, boss! Claude has read 3 times, most recently auth dot ts. The detective is on the case!"*
+> *"Claude has read 3 files, most recently auth dot ts."*
 >
-> *"After 2 failures, the tests finally pass. A small round of applause, please!"*
+> *"The tests passed after 2 failed runs."*
 >
-> *"Ding ding! Claude in agent snitch is waiting for your permission. Go on, take a look."*
+> *"Claude in agent snitch is waiting for your permission."*
+>
+> In English it keeps to short, polite reports; in Vietnamese it gossips like the
+> neighbourhood auntie.
 
 - **Offline and free.** No API key, no tokens, nothing leaves your machine. The voice is
   synthesised locally, pitched up into a little cartoon gecko.
